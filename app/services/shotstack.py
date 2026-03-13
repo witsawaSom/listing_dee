@@ -134,6 +134,11 @@ def _build_timeline(analysis_data: dict[str, Any]) -> dict:
     timeline = {
         "timeline": {
             "background": "#000000",
+            "fonts": [
+                {
+                    "src": "https://raw.githubusercontent.com/google/fonts/main/ofl/kanit/Kanit-Medium.ttf"
+                }
+            ],
             "tracks": tracks,
         },
         "output": {

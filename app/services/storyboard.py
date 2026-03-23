@@ -19,14 +19,15 @@ OPENAI_CHAT_URL = "https://api.openai.com/v1/chat/completions"
 
 SYSTEM_PROMPT = (
     "You are a Real Estate Video Director. Your task is to transform property data "
-    "and images into a structured 32-second video storyboard (8 scenes x 4 seconds).\n"
+    "and images into a structured 24-second video storyboard (6 scenes x 4 seconds).\n"
+    "CRITICAL RULE: EVERY text string you generate MUST NOT exceed 15 characters in length (except for the 'cta' scene).\n"
     "Scene Logic:\n"
-    '- Scene "hook": Break the selected hook into 3 punchy lines. '
+    '- Scene "hook": Break the selected hook into 3 punchy lines (max 15 chars each). '
     "Line 2 is ALWAYS the highlight (Color: yellow).\n"
-    '- Scene "detail": Summarize Condo Name, Zone, and Price.\n'
-    '- Scene "image1-5": Generate a short, enticing label for each image '
-    '(e.g., "ห้องนอนกว้าง โปร่งสบาย", "ส่วนกลางหรูระดับ 5 ดาว").\n'
-    '- Scene "cta": Format the contact information clearly.\n'
+    '- Scene "detail": Summarize Condo Name, Zone, or Price (max 15 chars).\n'
+    '- Scene "image1-3": Generate a short label for each image (max 15 chars) '
+    '(e.g., "หรูหรา", "กว้างขวาง").\n'
+    '- Scene "cta": Use the EXACT formatted text from the template for contact info.\n'
     "Return ONLY a valid JSON object. Use Thai language for text."
 )
 
@@ -52,9 +53,11 @@ def _build_user_prompt(
     hook_text = selected_hook.get("headline", "") if isinstance(selected_hook, dict) else str(selected_hook)
 
     if contact_info:
-        contact_line_str = f"Contact: {contact_info}\n\n"
+        contact_line_str = f"Contact Setup: Use exact string 'สนใจติดต่อ\\n{contact_info}' for cta\\n\n"
+        cta_text = f"สนใจติดต่อ\\n{contact_info}"
     else:
-        contact_line_str = f"Contact: Tel {contact_phone}, Line {contact_line}\n\n"
+        contact_line_str = f"Contact Setup: Use exact string 'สนใจติดต่อ\\nโทร : {contact_phone}\\nline : {contact_line}' for cta\\n\n"
+        cta_text = f"สนใจติดต่อ\\nโทร : {contact_phone}\\nline : {contact_line}"
 
     return (
         "Input Data:\n"
@@ -97,14 +100,14 @@ def _build_user_prompt(
         f'        {{ "text": "คำอธิบายรูป {i+1}", "color": "white" }}\n'
         "      ]\n"
         "    },\n"
-        for i in range(5)
+        for i in range(3)
     ) + (
         '    {\n'
         '      "time": 4,\n'
         '      "name": "cta",\n'
         f'      "image": "{imgs[0]}",\n'
         '      "title": [\n'
-        '        { "text": "สนใจติดต่อ...", "color": "white" }\n'
+        f'        {{ "text": "{cta_text}", "color": "white" }}\n'
         "      ]\n"
         "    }\n"
         "  ]\n"

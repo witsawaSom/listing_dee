@@ -130,13 +130,13 @@ def build_shotstack_json(storyboard: Dict[str, Any]) -> Dict[str, Any]:
             # 3 lines expected
             # Text 1
             if len(titles) > 0:
-                text_clips.append(_create_text_clip(titles[0].get("text", ""), start, length, color="#ffffff", size=80, align_y=0.354, transition_in="zoom", width=549, stroke_width=5))
+                text_clips.append(_create_text_clip(titles[0].get("text", ""), start, length, color="#ffffff", size=60, align_y=0.354, transition_in="zoom", width=549, stroke_width=5))
             # Text 2
             if len(titles) > 1:
-                text_clips.append(_create_text_clip(titles[1].get("text", ""), start, length, color="#fff700", size=100, align_y=0.257, transition_in="carouselLeft", width=400, stroke_width=5))
+                text_clips.append(_create_text_clip(titles[1].get("text", ""), start, length, color="#fff700", size=75, align_y=0.257, transition_in="carouselLeft", width=400, stroke_width=5))
             # Text 3
             if len(titles) > 2:
-                text_clips.append(_create_text_clip(titles[2].get("text", ""), start, length, color="#ffffff", size=60, align_y=0.158, align_x=0.001, transition_in="zoom", width=515, stroke_width=5))
+                text_clips.append(_create_text_clip(titles[2].get("text", ""), start, length, color="#ffffff", size=45, align_y=0.158, align_x=0.001, transition_in="zoom", width=515, stroke_width=5))
                 
         elif meta["name"] == "detail":
             # Just take the first line and apply the "📌" prepended style
@@ -151,19 +151,19 @@ def build_shotstack_json(storyboard: Dict[str, Any]) -> Dict[str, Any]:
                 icon = "💰"
             
             val = f"{icon}{txt}"
-            text_clips.append(_create_text_clip(val, start, length, color="#ffffff", size=60, align_y=-0.095, align_x=0.079, transition_in="fade", width=400, stroke_width=4))
+            text_clips.append(_create_text_clip(val, start, length, color="#ffffff", size=45, align_y=-0.095, align_x=0.079, transition_in="fade", width=400, stroke_width=4))
             
         elif meta["name"].startswith("image"):
             # Image text with checkmark
             txt = titles[0].get("text", "") if titles else ""
             val = f"✅{txt}"
-            text_clips.append(_create_text_clip(val, start, length, color="#ffffff", size=60, align_y=0.03, align_x=-0.028, transition_in="fade", width=400, stroke_width=4))
+            text_clips.append(_create_text_clip(val, start, length, color="#ffffff", size=45, align_y=0.03, align_x=-0.028, transition_in="fade", width=400, stroke_width=4))
             
         elif meta["name"] == "cta":
             # CTA text
-            # Format: สนใจติดต่อ\nTel: {{เบอร์}}\nLine: {{id}}
-            txt = titles[0].get("text", "สนใจติดต่อ") if titles else "สนใจติดต่อ"
-            text_clips.append(_create_text_clip(txt, start, length, color="#000000", size=32, align_y=0.274, has_bg=True, width=400, height=200))
+            # Format: สนใจติดต่อ\nโทร : {{เบอร์}}\nline : {{id}}
+            txt = titles[0].get("text", "") if titles else ""
+            text_clips.append(_create_text_clip(txt, start, length, color="#000000", size=24, align_y=0.274, has_bg=True, width=400, height=200))
 
     payload = {
         "timeline": {

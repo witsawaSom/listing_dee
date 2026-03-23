@@ -156,7 +156,16 @@ async def render_video(analysis_data: dict[str, Any]) -> dict:
     Send a render request to Shotstack API.
     Returns the render response including render ID.
     """
-    timeline = _build_timeline(analysis_data)
+    if "shotstack_payload" in analysis_data:
+        timeline = analysis_data["shotstack_payload"]
+        if isinstance(timeline, str):
+            import json
+            try:
+                timeline = json.loads(timeline)
+            except json.JSONDecodeError:
+                timeline = _build_timeline(analysis_data)
+    else:
+        timeline = _build_timeline(analysis_data)
 
     logger.info("Sending render request to Shotstack...")
 

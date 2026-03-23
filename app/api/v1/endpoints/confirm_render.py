@@ -112,11 +112,17 @@ async def confirm_render(
 ):
     # 1. ดึงข้อมูล analysis จาก store
     analysis_data = await store.get_analysis(payload.analysis_id)
+    
+    # Fallback to memory
+    if not analysis_data:
+        from app.api.v1.endpoints.line_webhook import _memory_state
+        analysis_data = _memory_state.get(payload.analysis_id)
+
     if not analysis_data:
         raise HTTPException(
             status_code=404,
             detail=f"Analysis '{payload.analysis_id}' not found. "
-            "Please call /analyze-property first.",
+            "Please call generate-storyboard first.",
         )
 
     # 2. ป้องกัน render ซ้ำ
@@ -137,7 +143,12 @@ async def confirm_render(
     # 3. เพิ่ม template info + mark as processing
     analysis_data["confirmed_template_id"] = payload.confirmed_template_id
     analysis_data["render_status"] = "processing"
-    await store.save_analysis(payload.analysis_id, analysis_data)
+    
+    try:
+        await store.save_analysis(payload.analysis_id, analysis_data)
+    except Exception:
+        from app.api.v1.endpoints.line_webhook import _memory_state
+        _memory_state[payload.analysis_id] = analysis_data
 
     # 4. สั่งงานเบื้องหลัง (Shotstack render)
     background_tasks.add_task(
@@ -161,6 +172,12 @@ async def confirm_render(
 )
 async def render_status(analysis_id: str):
     data = await store.get_analysis(analysis_id)
+    
+    # Fallback to memory
+    if not data:
+        from app.api.v1.endpoints.line_webhook import _memory_state
+        data = _memory_state.get(analysis_id)
+
     if not data:
         raise HTTPException(
             status_code=404,

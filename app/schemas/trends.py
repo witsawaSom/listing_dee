@@ -1,26 +1,30 @@
 from pydantic import BaseModel
+from typing import List
 
 
-class MarketTrend2026(BaseModel):
-    """Market trend analysis for 2026."""
-
-    editing_style: str
-    audio_trending: str
-    effective_hashtags: list[str]
-    top_hooks: list[str]
+class VisualTrend(BaseModel):
+    style_name: str
+    description: str
+    shotstack_motion_suggestion: str
 
 
-class TrendingVideoExample(BaseModel):
-    """A viral TikTok video case study."""
+class HookLibrary(BaseModel):
+    category: str
+    thai_example: str
+    psychological_trigger: str
 
-    video_url: str
-    creator_name: str
-    key_success_factor: str
-    content_type: str
+
+class AudioTrends(BaseModel):
+    vibe: str
+    recommended_genres: List[str]
 
 
 class TrendsResponse(BaseModel):
     """Response for GET /trends — structured TikTok trend data."""
 
-    market_trend_2026: MarketTrend2026
-    trending_video_examples: list[TrendingVideoExample]
+    last_updated: str
+    market_vibe: str
+    visual_trends: List[VisualTrend]
+    hook_library: List[HookLibrary]
+    audio_trends: AudioTrends
+    trending_hashtags: List[str]

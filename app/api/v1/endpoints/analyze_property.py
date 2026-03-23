@@ -67,11 +67,17 @@ async def analyze_property(payload: AnalyzePropertyRequest):
         )
 
     except ValueError as exc:
+        if "Database connection" in str(exc) or "configuration missing" in str(exc):
+            logger.error("Configuration error: %s", exc)
+            raise HTTPException(status_code=500, detail=str(exc))
         logger.error("Failed to parse GPT-4o response: %s", exc)
         raise HTTPException(
             status_code=502,
             detail=f"Failed to parse analysis from GPT-4o: {exc}",
         )
+    except RuntimeError as exc:
+        logger.error("Database save failed: %s", exc)
+        raise HTTPException(status_code=500, detail=str(exc))
     except Exception as exc:
         logger.error("OpenAI API error: %s", exc)
         raise HTTPException(

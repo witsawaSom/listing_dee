@@ -18,8 +18,13 @@ class Settings(BaseSettings):
     # Shotstack (Video Rendering)
     SHOTSTACK_API_KEY: str = ""
 
+    # Supabase (Database)
+    SUPABASE_URL: str = ""
+    SUPABASE_KEY: str = ""
+
     # LINE Messaging API (เพิ่มทีหลัง)
-    # LINE_CHANNEL_ACCESS_TOKEN: str = ""
+    LINE_CHANNEL_ACCESS_TOKEN: str = ""
+    LINE_CHANNEL_SECRET: str = ""
 
     model_config = {"env_file": ".env", "extra": "ignore"}
 

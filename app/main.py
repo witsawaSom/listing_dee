@@ -22,6 +22,14 @@ app.add_middleware(
 # Routers
 app.include_router(api_v1_router, prefix="/api/v1")
 
+# Mount Static Files for Media
+from fastapi.staticfiles import StaticFiles
+import os
+
+if not os.path.exists("uploaded_media"):
+    os.makedirs("uploaded_media")
+app.mount("/uploaded_media", StaticFiles(directory="uploaded_media"), name="uploaded_media")
+
 
 @app.get("/", tags=["Health"])
 async def root():

@@ -51,10 +51,10 @@ async def analyze_property(payload: AnalyzePropertyRequest):
             current_trend=payload.current_trend,
         )
 
-        analysis_id = f"job_{uuid.uuid4().hex[:6]}"
+        analysis_id = str(uuid.uuid4())
 
         # Save to store for confirm-render to use later
-        await store.save_analysis(analysis_id, {
+        await store.save_listing(analysis_id, {
             "image_urls": payload.image_urls,
             "property_details": prop_dict,
             "current_trend": payload.current_trend,

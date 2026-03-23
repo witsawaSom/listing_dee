@@ -173,3 +173,40 @@ async def enrich_property(user_raw_input: str) -> dict:
         '- Use "Sarcastic yet helpful" or "Urgent" tones where appropriate.'
     )
     return await _call_perplexity(system_prompt, _build_enrich_prompt(user_raw_input))
+
+
+def _build_parse_listing_prompt(user_text: str) -> str:
+    return (
+        f'User Input Context: "{user_text}"\n\n'
+        "Task:\n"
+        "Extract exactly the following fields from the user input into a flat JSON format.\n"
+        "If a field is missing, set it to null.\n"
+        "Return EXACTLY this JSON structure without markdown formatting:\n"
+        "{\n"
+        '  "condo_name": "string",\n'
+        '  "status": "string",\n'
+        '  "area": "string",\n'
+        '  "room_size": "string",\n'
+        '  "floor_info": "string",\n'
+        '  "listing_type": "string",\n'
+        '  "near_bts": "string",\n'
+        '  "distance_bts": "string",\n'
+        '  "near_mrt": "string",\n'
+        '  "distance_mrt": "string",\n'
+        '  "near_apl": "string",\n'
+        '  "distance_apl": "string",\n'
+        '  "price": "string",\n'
+        '  "pet": boolean,\n'
+        '  "learning": "string",\n'
+        '  "distance_learning": "string"\n'
+        "}"
+    )
+
+async def parse_listing_text(user_text: str) -> dict:
+    """Parse raw listing text into exactly 18 structure fields via Perplexity."""
+    system_prompt = (
+        "You are a Thai Real Estate Data Extractor. "
+        "Your goal is to parse messy user input into the strict JSON schema provided. "
+        "Do not include any extra text or conversational fillers. ONLY output JSON."
+    )
+    return await _call_perplexity(system_prompt, _build_parse_listing_prompt(user_text))

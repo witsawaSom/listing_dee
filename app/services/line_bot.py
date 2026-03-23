@@ -144,3 +144,17 @@ async def download_content(message_id: str, save_dir: str = "uploaded_media") ->
     file_size_kb = filepath.stat().st_size / 1024
     logger.info("LINE content downloaded: %s (%.1f KB)", filepath, file_size_kb)
     return str(filepath)
+
+async def get_profile(user_id: str) -> dict | None:
+    """Fetch user profile from LINE."""
+    url = f"https://api.line.me/v2/bot/profile/{user_id}"
+    async with httpx.AsyncClient(timeout=10) as client:
+        response = await client.get(
+            url,
+            headers={
+                "Authorization": f"Bearer {settings.LINE_CHANNEL_ACCESS_TOKEN}",
+            },
+        )
+        if response.status_code == 200:
+            return response.json()
+    return None

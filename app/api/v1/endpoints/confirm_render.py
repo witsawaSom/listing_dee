@@ -44,7 +44,7 @@ async def render_in_background(analysis_data: dict, analysis_id: str) -> None:
     """
     try:
         # Update status → rendering
-        await store.update_analysis(analysis_id, {"render_status": "rendering"})
+        await store.update_listing(analysis_id, {"render_status": "rendering"})
 
         # 1. Submit render to Shotstack
         render_result = await render_video(analysis_data)
@@ -52,10 +52,10 @@ async def render_in_background(analysis_data: dict, analysis_id: str) -> None:
 
         if not render_id:
             logger.error("No render ID returned from Shotstack")
-            await store.update_analysis(analysis_id, {"render_status": "failed"})
+            await store.update_listing(analysis_id, {"render_status": "failed"})
             return
 
-        await store.update_analysis(analysis_id, {"render_id": render_id})
+        await store.update_listing(analysis_id, {"render_id": render_id})
         logger.info("Shotstack render started — render_id: %s", render_id)
 
         # 2. Poll for completion (max 5 minutes)
@@ -70,13 +70,13 @@ async def render_in_background(analysis_data: dict, analysis_id: str) -> None:
                 break
             elif status == "failed":
                 logger.error("Shotstack render failed: %s", render_id)
-                await store.update_analysis(analysis_id, {"render_status": "failed"})
+                await store.update_listing(analysis_id, {"render_status": "failed"})
                 return
 
         # 3. Download video to local folder
         if video_url:
             filepath = await _download_video(video_url, analysis_id)
-            await store.update_analysis(analysis_id, {
+            await store.update_listing(analysis_id, {
                 "render_status": "done",
                 "video_url": video_url,
                 "video_path": str(filepath),
@@ -87,13 +87,13 @@ async def render_in_background(analysis_data: dict, analysis_id: str) -> None:
                 filepath,
             )
         else:
-            await store.update_analysis(analysis_id, {"render_status": "timeout"})
+            await store.update_listing(analysis_id, {"render_status": "timeout"})
             logger.error("❌ Video render timed out — analysis_id: %s", analysis_id)
 
     except Exception as exc:
         logger.error("render_in_background error: %s", exc)
         try:
-            await store.update_analysis(analysis_id, {"render_status": "failed"})
+            await store.update_listing(analysis_id, {"render_status": "failed"})
         except Exception:
             pass
 
@@ -111,7 +111,7 @@ async def confirm_render(
     background_tasks: BackgroundTasks,
 ):
     # 1. ดึงข้อมูล analysis จาก store
-    analysis_data = await store.get_analysis(payload.analysis_id)
+    analysis_data = await store.get_listing(payload.analysis_id)
     
     # Fallback to memory
     if not analysis_data:
@@ -145,7 +145,7 @@ async def confirm_render(
     analysis_data["render_status"] = "processing"
     
     try:
-        await store.save_analysis(payload.analysis_id, analysis_data)
+        await store.save_listing(payload.analysis_id, analysis_data)
     except Exception:
         from app.api.v1.endpoints.line_webhook import _memory_state
         _memory_state[payload.analysis_id] = analysis_data
@@ -171,7 +171,7 @@ async def confirm_render(
     description="เช็คสถานะการ render วิดีโอ โดยใช้ analysis_id ที่ได้จาก analyze-property",
 )
 async def render_status(analysis_id: str):
-    data = await store.get_analysis(analysis_id)
+    data = await store.get_listing(analysis_id)
     
     # Fallback to memory
     if not data:

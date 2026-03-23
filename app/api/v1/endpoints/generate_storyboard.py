@@ -74,7 +74,7 @@ async def api_generate_storyboard_from_listing(req: StoryboardFromListingRequest
     listing_key = f"listing_{req.chat_id}"
     
     # Try fetching from DB first
-    listing = await store.get_analysis(listing_key)
+    listing = await store.get_listing(listing_key)
     
     # Fallback to in-memory state
     if not listing:
@@ -122,7 +122,7 @@ async def api_generate_storyboard_from_listing(req: StoryboardFromListingRequest
         
         # We need to save as json dumped strings for Supabase compat because columns are likely TEXT or JSONB
         try:
-            await store.save_analysis(listing_key, listing)
+            await store.save_listing(listing_key, listing)
         except Exception as e:
             logger.warning("Could not save to Supabase, updating memory block: %s", e)
             _memory_state[listing_key] = listing

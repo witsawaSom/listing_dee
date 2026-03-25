@@ -77,93 +77,135 @@ def _create_image_clip(src: str, start: float, length: float, effect: str, trans
         
     return clip
 
-def build_shotstack_json(storyboard: Dict[str, Any]) -> Dict[str, Any]:
-    """Convert GPT storyboard structure to Shotstack JSON payload."""
-    
-    scenes = storyboard.get("scene", [])
+import random
+
+def build_shotstack_json(listing: Dict[str, Any], image_urls: List[str]) -> Dict[str, Any]:
+    """Convert Listing and Images directly to Shotstack JSON payload (8 scenes, 3s each = 24s total)."""
     
     text_clips = []
     image_clips = []
     
-    # Pre-calculate timings if we strictly follow the 6-scene 24s structure
-    # hook, detail, image1, image2, image3, cta
-    scene_templates = [
-        {"name": "hook", "start": 0, "length": 4, "img_effect": "slideLeft", "img_in": "fade", "img_x": 0.103, "img_y": 0, "img_scale": 1.002},
-        {"name": "detail", "start": 4, "length": 4, "img_effect": "slideLeft", "img_in": "zoom", "img_x": 0.07, "img_y": 0, "img_scale": 1.0},
-        {"name": "image1", "start": 8, "length": 4, "img_effect": "slideUp", "img_in": "fade", "img_x": 0, "img_y": -0.254, "img_scale": 1.0},
-        {"name": "image2", "start": 12, "length": 4, "img_effect": "slideUp", "img_in": "fade", "img_x": 0, "img_y": -0.254, "img_scale": 1.0},
-        {"name": "image3", "start": 16, "length": 4, "img_effect": "slideUp", "img_in": "fade", "img_x": 0, "img_y": -0.254, "img_scale": 1.0},
-        {"name": "cta", "start": 20, "length": 4, "img_effect": "zoomIn", "img_in": "slideDown", "img_x": 0, "img_y": 0, "img_scale": 1.0},
-    ]
-    
-    # We will map whatever scenes GPT returned to our 6 slots
-    current_time = 0.0
-    
-    for i, meta in enumerate(scene_templates):
-        if i < len(scenes):
-            scene = scenes[i]
+    processed_images = []
+    # Ensure we have at least 5 images, duplicate the last one if not enough
+    for item in image_urls:
+        if isinstance(item, dict):
+            processed_images.append({
+                "storage_url": item.get("storage_url", ""),
+                "ai_label": item.get("ai_label") or "ดูดี"
+            })
         else:
-            break
-            
-        start = meta["start"]
-        length = meta["length"]
-        total_len = length + 0.01  # as per template padding (4.01)
+            processed_images.append({
+                "storage_url": str(item),
+                "ai_label": "ห้องสวย"
+            })
+    
+    while len(processed_images) < 5:
+        if processed_images:
+            processed_images.append(processed_images[-1])
+        else:
+            processed_images.append({
+                "storage_url": "https://shotstack-assets.s3.ap-southeast-2.amazonaws.com/images/realestate1.jpg",
+                "ai_label": "ห้องน่าอยู่"
+            })
+    images = processed_images[:5] # strictly 5
+    
+    condo_name = listing.get("condo_name") or "คอนโดสวย"
+    if condo_name in ("Unknown", "null", "ไม่ระบุ"):
+        condo_name = "คอนโดสวย"
         
-        # 1. IMAGE CLIP
-        img_src = scene.get("image", "")
-        if img_src:
-            image_clips.append(_create_image_clip(
-                src=img_src, 
-                start=start, 
-                length=total_len, 
-                effect=meta["img_effect"], 
-                trans_in=meta["img_in"], 
-                offset_x=meta["img_x"], 
-                offset_y=meta["img_y"], 
-                scale=meta["img_scale"]
-            ))
-            
-        # 2. TEXT CLIPS
-        titles = scene.get("title", [])
+    hook_str = listing.get("hook") or "คอนโดสวยพร้อมอยู่"
+    if isinstance(hook_str, dict): # just in case structure wasn't flattened
+        hook_text = hook_str.get("headline", "") or str(hook_str)
+    else:
+        hook_text = str(hook_str)
+
+    contact_phone = listing.get("contact_phone") or ""
+    contact_line = listing.get("contact_line") or ""
+    area = listing.get("area") or ""
+    price = str(listing.get("price") or "")
+    
+    # Use listing ID to create deterministic randomness so regenerations are stable
+    listing_id = listing.get("listing_id", "default")
+    random_gen = random.Random(listing_id)
+    
+    hook_template_id = random_gen.randint(1, 5)
+    cta_template_id = random_gen.randint(1, 4)
+    
+    # ==========================
+    # Scene 1: Hook (0-3s)
+    # ==========================
+    image_clips.append(_create_image_clip(images[0]["storage_url"], 0, 3.01, "slideLeft", "fade", 0.1, 0))
+    
+    # Hook Text variations
+    if hook_template_id == 1:
+        text_clips.append(_create_text_clip(hook_text, 0, 3, "#ffffff", 55, 0.35, transition_in="zoom", width=500, stroke_width=5))
+    elif hook_template_id == 2:
+        text_clips.append(_create_text_clip(hook_text, 0, 3, "#ffffff", 65, 0.25, transition_in="carouselLeft", width=450, stroke_width=5))
+    elif hook_template_id == 3:
+        text_clips.append(_create_text_clip(hook_text, 0, 3, "#ffffff", 50, 0.15, transition_in="fade", width=450, stroke_width=4, has_bg=True))
+    elif hook_template_id == 4:
+        text_clips.append(_create_text_clip(hook_text, 0, 3, "#ffffff", 60, -0.3, transition_in="slideUp", width=500, stroke_width=5))
+    else: # 5
+        text_clips.append(_create_text_clip(hook_text, 0, 3, "#ffffff", 55, 0, transition_in="zoom", width=500, stroke_width=4))
+
+    # ==========================
+    # Scene 2: Detail (3-6s)
+    # ==========================
+    detail_img_idx = random_gen.randint(1, 4)
+    image_clips.append(_create_image_clip(images[detail_img_idx]["storage_url"], 3, 3.01, "slideRight", "zoom", 0.05, 0))
+    
+    detail_types = []
+    if "bts" in area.lower() or "mrt" in area.lower() or "รถไฟฟ้า" in area:
+        detail_types.append(f"📌 {condo_name}\nใกล้รถไฟฟ้า")
+    if "สัตว์" in area or "pet" in area.lower():
+        detail_types.append(f"🐾 {condo_name}\nเลี้ยงสัตว์ได้")
+    if price and price not in ("Unknown", "null", "ไม่ระบุ"):
+        detail_types.append(f"💰 {condo_name}\n{price}")
+    
+    if detail_types:
+        detail_text = random_gen.choice(detail_types)
+    else:
+        detail_text = f"📌 {condo_name}\n{area[:20]}"
         
-        if meta["name"] == "hook":
-            # 3 lines expected
-            # Text 1
-            if len(titles) > 0:
-                text_clips.append(_create_text_clip(titles[0].get("text", ""), start, length, color="#ffffff", size=60, align_y=0.354, transition_in="zoom", width=549, stroke_width=5))
-            # Text 2
-            if len(titles) > 1:
-                text_clips.append(_create_text_clip(titles[1].get("text", ""), start, length, color="#fff700", size=75, align_y=0.257, transition_in="carouselLeft", width=400, stroke_width=5))
-            # Text 3
-            if len(titles) > 2:
-                text_clips.append(_create_text_clip(titles[2].get("text", ""), start, length, color="#ffffff", size=45, align_y=0.158, align_x=0.001, transition_in="zoom", width=515, stroke_width=5))
-                
-        elif meta["name"] == "detail":
-            # Just take the first line and apply the "📌" prepended style
-            txt = titles[0].get("text", "") if titles else ""
-            if "bts" in txt.lower() or "mrt" in txt.lower() or "รถไฟฟ้า" in txt:
-                icon = "📌"
-            elif "เรียน" in txt or "มหาลัย" in txt or "ม." in txt:
-                icon = "🎓"
-            elif "สัตว์" in txt or "pet" in txt.lower():
-                icon = "🐾"
-            else:
-                icon = "💰"
-            
-            val = f"{icon}{txt}"
-            text_clips.append(_create_text_clip(val, start, length, color="#ffffff", size=45, align_y=-0.095, align_x=0.079, transition_in="fade", width=400, stroke_width=4))
-            
-        elif meta["name"].startswith("image"):
-            # Image text with checkmark
-            txt = titles[0].get("text", "") if titles else ""
-            val = f"✅{txt}"
-            text_clips.append(_create_text_clip(val, start, length, color="#ffffff", size=45, align_y=0.03, align_x=-0.028, transition_in="fade", width=400, stroke_width=4))
-            
-        elif meta["name"] == "cta":
-            # CTA text
-            # Format: สนใจติดต่อ\nโทร : {{เบอร์}}\nline : {{id}}
-            txt = titles[0].get("text", "") if titles else ""
-            text_clips.append(_create_text_clip(txt, start, length, color="#000000", size=24, align_y=0.274, has_bg=True, width=400, height=200))
+    text_clips.append(_create_text_clip(detail_text, 3, 3, "#ffffff", 45, -0.1, 0, "fade", width=450, stroke_width=4))
+
+    # ==========================
+    # Scene 3-7: Image 1-5 (6-21s)
+    # ==========================
+    for i in range(5):
+        start = 6 + (i * 3)
+        img_src = images[i]["storage_url"]
+        ai_label = images[i]["ai_label"]
+        
+        # slight variations in animation
+        eff = ["slideUp", "slideDown", "slideLeft", "slideRight", "zoomIn"][i % 5]
+        
+        image_clips.append(_create_image_clip(img_src, start, 3.01, eff, "fade", 0, 0, scale=1.05))
+        
+        # Text on images using ai_label
+        text_clips.append(_create_text_clip(f"✅ {ai_label}", start, 3, "#ffffff", 45, 0.3, 0, transition_in="fade", width=400, stroke_width=4))
+
+    # ==========================
+    # Scene 8: CTA (21-24s)
+    # ==========================
+    image_clips.append(_create_image_clip(images[1]["storage_url"], 21, 3.01, "zoomIn", "slideDown", 0, 0))
+    
+    cta_lines = ["สนใจติดต่อ"]
+    if contact_phone and contact_phone not in ("Unknown", "null", "ไม่ระบุ"):
+        cta_lines.append(f"โทร: {contact_phone}")
+    if contact_line and contact_line not in ("Unknown", "null", "ไม่ระบุ"):
+        cta_lines.append(f"Line: {contact_line}")
+        
+    cta_text = "\n".join(cta_lines)
+
+    if cta_template_id == 1:
+        text_clips.append(_create_text_clip(cta_text, 21, 3, "#000000", 35, 0, has_bg=True, width=450, height=200))
+    elif cta_template_id == 2:
+        text_clips.append(_create_text_clip(cta_text, 21, 3, "#fff700", 40, -0.2, stroke_width=6, width=450))
+    elif cta_template_id == 3:
+        text_clips.append(_create_text_clip(cta_text, 21, 3, "#ffffff", 35, 0.2, has_bg=True, width=500, height=180))
+    else: # 4
+        text_clips.append(_create_text_clip(cta_text, 21, 3, "#ff5555", 45, 0, stroke_width=5, width=450))
 
     payload = {
         "timeline": {

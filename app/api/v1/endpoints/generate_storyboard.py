@@ -51,7 +51,15 @@ async def api_generate_storyboard(req: StoryboardRequest):
             contact_line=req.contact_line,
         )
         
-        shotstack_payload = build_shotstack_json(result)
+        listing_data = {
+            "condo_name": req.condo_name,
+            "area": req.location,
+            "price": req.price,
+            "hook": req.selected_hook,
+            "contact_phone": req.contact_phone,
+            "contact_line": req.contact_line
+        }
+        shotstack_payload = build_shotstack_json(listing_data, req.image_urls)
         
         return {
             "status": "success",
@@ -114,7 +122,7 @@ async def api_generate_storyboard_from_listing(req: StoryboardFromListingRequest
             contact_info=listing.get("contact_info", ""),
         )
         
-        shotstack_payload = build_shotstack_json(result)
+        shotstack_payload = build_shotstack_json(listing, image_urls)
         
         # Save back to store for rendering later
         listing["storyboard_json"] = result

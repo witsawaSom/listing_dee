@@ -129,8 +129,43 @@ async def handle_line_event(event: dict) -> None:
             # Action: 1.6 Render Confirm
             if status == "waiting_render_confirm":
                 if "ยืนยัน" in user_text or "สร้าง" in user_text or "ทำ" in user_text:
+                    # check for contact details before proceeding
+                    listing = await store.get_listing(current_listing_id)
+                    contact_phone = listing.get("contact_phone") or ""
+                    contact_line = listing.get("contact_line") or ""
+                    
                     user_db = await store.get_user_state(user_id)
-                    current_credits = user_db.get("credit_balance", 0) if user_db else 0
+                    if user_db:
+                        phone_no = user_db.get("phone_no") or ""
+                        line_address = user_db.get("line_address") or ""
+                    else:
+                        phone_no = ""
+                        line_address = ""
+                        
+                    final_phone = contact_phone or phone_no
+                    final_line = contact_line or line_address
+                    
+                    if not final_phone and (not final_line or final_line in ("Unknown", "null", "-", "ไม่ระบุ")):
+                        await _save_state(user_id, {**state, "status": "waiting_contact_info"})
+                        await line_bot.reply_text_message(reply_token, "พี่ลืมแจ้งข้อมูลติดต่อนะคะ รบกวนพิมพ์เบอร์โทร และ/หรือ Line ID ให้หนูหน่อยค่ะ เพื่อใส่ท้ายคลิป 📞")
+                        return
+                        
+                    # Save context if fetched from user profile
+                    if final_phone != contact_phone or final_line != contact_line:
+                        listing["contact_phone"] = final_phone
+                        listing["contact_line"] = final_line
+                        await store.save_listing(current_listing_id, listing)
+                        
+                    if not user_db:
+                        # Automatically create user with 100 free test credits if missing
+                        await store.save_user_state(user_id, {"credit_balance": 100, "status": "waiting_render_confirm"})
+                        current_credits = 100
+                    else:
+                        current_credits = user_db.get("credit_balance", 0)
+                        if current_credits == 0:
+                            # Auto-refill for testing
+                            await store.save_user_state(user_id, {"credit_balance": 100})
+                            current_credits = 100
                     if current_credits < 10:
                         await line_bot.reply_text_message(reply_token, "⚠️ เครดิตของพี่ไม่เพียงพอค่ะ กรุณาเติมแพ็กเกจก่อนสร้างวิดีโอนะคะ (ใช้ 10 เครดิต/วิดีโอ)")
                         return
@@ -143,6 +178,27 @@ async def handle_line_event(event: dict) -> None:
                 else:
                     await line_bot.reply_text_message(reply_token, "พิมพ์ 'ยืนยัน' เพื่อสร้างวิดีโอ หรือ 'ยกเลิก' เพื่อทำรายการใหม่ค่ะ")
                     return
+
+            # Action: 1.7 Collect Contact Info
+            if status == "waiting_contact_info":
+                parsed_data = await parse_listing_text(user_text)
+                contact_phone = parsed_data.get("contact_phone") or ""
+                contact_line = parsed_data.get("contact_line") or ""
+                
+                # Crude fallback if Perplexity fails
+                if not contact_phone and not contact_line:
+                    contact_phone = user_text[:50]
+                    
+                listing = await store.get_listing(current_listing_id)
+                listing["contact_phone"] = contact_phone
+                listing["contact_line"] = contact_line
+                await store.save_listing(current_listing_id, listing)
+                
+                await _save_state(user_id, {**state, "status": "waiting_render_confirm"})
+                await store.save_user_state(user_id, {"phone_no": contact_phone, "line_address": contact_line})
+                
+                await line_bot.reply_text_message(reply_token, "บันทึกข้อมูลติดต่อเรียบร้อยค่ะ ยืนยันสร้างวิดีโอมั้ยคะ? (ใช้ 10 เครดิต)\nพิมพ์ 'ยืนยัน' หรือ 'สร้าง' เพื่อเริ่มได้เลยค่ะ")
+                return
 
             # Action: 2. Parse property text
             acc = state.get("accumulated_text", "")
@@ -179,7 +235,7 @@ async def handle_line_event(event: dict) -> None:
                 images_count = state.get("images_count", 0)
                 if images_count == 0:
                     await line_bot.reply_text_message(reply_token, 
-                        "ข้อมูลครบถ้วนค่ะ! รบกวนพี่ส่งรูปภาพมาได้เลย (ไม่เกิน 5 รูป) พอส่งครบแล้วพิมพ์คำว่า 'พอแล้ว' เพื่อดำเนินการต่อนะคะ 📸")
+                        "ข้อมูลครบถ้วนค่ะ! รบกวนพี่ส่งรูปภาพมาได้เลย (1-5 รูป)\nถ้ารูปครบตามต้องการแล้วพิมพ์คำว่า 'พอแล้ว' หรือ 'สร้าง' ได้เลยนะคะ 📸")
                 else:
                     await line_bot.reply_text_message(reply_token, 
                         f"อัปเดตข้อมูลให้แล้วค่ะ ตอนนี้มีรูป {images_count}/5 รูป พิมพ์ 'พอแล้ว' ได้เลยค่ะ หรือจะส่งรูปเพิ่มก็ได้นะคะ")
@@ -233,7 +289,7 @@ async def handle_line_event(event: dict) -> None:
                     nl = "\n".join([f"{i+1}. {h}" for i, h in enumerate(hooks)])
                     reply_msg = f"ได้รับรูปภาพครบ 5 รูปแล้วค่ะ\n\nน้องปังเตรียมแคปชั่นปังๆ ไว้ให้แล้ว พี่ชอบอันไหนพิมพ์เลขมาได้เลยนะคะ\n{nl}"
                 else:
-                    reply_msg = f"ได้รับรูปภาพแล้วค่ะ ({images_count}/5) รูปนี้หนูคิดว่าเป็น '{ai_label}' ค่ะ\nส่งเพิ่มได้อีก หรือพิมพ์ 'พอแล้ว' ได้เลยค่ะ"
+                    reply_msg = f"ได้รับรูปภาพแล้วค่ะ ({images_count}/5) รูปนี้หนูคิดว่าเป็น '{ai_label}' ค่ะ\nส่งรูปเพิ่มได้อีก ไม่เกิน 5 รูปนะคะ หรือถ้าพอแล้วให้พิมพ์ 'พอแล้ว' หรือ 'สร้าง' เพื่อไปต่อได้เลยค่ะ"
                     
                 await line_bot.reply_text_message(reply_token, reply_msg)
             except Exception as e:
@@ -270,21 +326,9 @@ async def _process_and_send_video_bg(user_id: str, listing_id: str):
         room_size = str(listing.get("room_size", ""))
         price = str(listing.get("price", ""))
         
-        storyboard = await generate_storyboard(
-            selected_hook=listing.get("hook", ""),
-            condo_name=str(listing.get("condo_name", "")),
-            location=str(listing.get("area", "")),
-            price=price,
-            room_size=room_size,
-            image_urls=image_urls,
-            contact_phone=str(listing.get("contact_phone", "")),
-            contact_line=str(listing.get("contact_line", "")),
-            contact_info=str(listing.get("contact_info", "")),
-        )
+        shotstack_payload = build_shotstack_json(listing, image_urls)
         
-        shotstack_payload = build_shotstack_json(storyboard)
-        
-        listing["storyboard_json"] = storyboard
+        listing["storyboard_json"] = {} # deprecated
         listing["shotstack_payload"] = shotstack_payload
         
         await store.save_listing(listing_id, listing)
@@ -362,4 +406,24 @@ async def debug_data():
         "total_users": len(user_states),
         "total_listings": len(listings),
     }
+
+@router.get("/webhook/line/debug/shotstack/{user_id}")
+async def debug_shotstack_json(user_id: str):
+    """Debug endpoint to preview the Shotstack JSON payload for a user's current listing."""
+    state = await _get_state(user_id)
+    listing_id = state.get("current_listing_id")
+    
+    if not listing_id:
+        # Fallback if they provide listing_id directly instead of user_id
+        listing_id = user_id
+        
+    listing = await store.get_listing(listing_id)
+    if not listing:
+        raise HTTPException(status_code=404, detail="Listing not found for this user/id")
+        
+    image_urls = await store.get_listing_images(listing_id)
+    payload = build_shotstack_json(listing, image_urls)
+    
+    return payload
+
 

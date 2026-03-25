@@ -205,11 +205,11 @@ async def save_image_record(listing_id: str, storage_url: str, ai_label: str, se
         logger.error("Failed to save image record: %s", exc)
         return None
 
-async def get_listing_images(listing_id: str) -> list[str]:
+async def get_listing_images(listing_id: str) -> list[dict[str, str]]:
     if not supabase: return []
     try:
-        res = supabase.table("images").select("storage_url").eq("listing_id", listing_id).order("sequence").execute()
-        return [r["storage_url"] for r in res.data] if res.data else []
+        res = supabase.table("images").select("storage_url, ai_label").eq("listing_id", listing_id).order("sequence").execute()
+        return [{"storage_url": r["storage_url"], "ai_label": r.get("ai_label", "")} for r in res.data] if res.data else []
     except Exception as exc:
         logger.error("Failed to get images: %s", exc)
         return []

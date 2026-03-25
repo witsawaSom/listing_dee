@@ -38,3 +38,18 @@ def generate_hooks(listing: dict) -> list[str]:
         hooks.append(f"ห้องใหญ่เหมือนอยู่บ้าน {room_size} ตร.ม.")
         
     return hooks[:5] # Return top 5
+
+def generate_hooks_v2(listing: dict) -> list[str]:
+    hooks = []
+    
+    hooks.append("คอนโดเลี้ยงสัตว์ได้")
+
+    hooks.append(f"ราคาถูกที่สุด! เพียง 1.7 ล้าน")
+
+    hooks.append(f"ผ่อนถูก!\nเริ่มต้นเดือนละ 5,000 บาท")
+
+    hooks.append(f"ใกล้ bts แค่ 500 เมตร")
+
+    hooks.append(f"ห้องกว้าง")
+
+    return hooks[:5] # Return top 5

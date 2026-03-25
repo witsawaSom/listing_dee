@@ -16,7 +16,7 @@ from app.services import store, line_bot
 from app.services.perplexity import parse_listing_text
 from app.services.vision import analyze_room_image
 from app.services.storyboard import generate_storyboard
-from app.services.shotstack_builder import build_shotstack_json
+from app.services.shotstack_builder import build_shotstack_json, build_shotstack_json_v2
 from app.services.shotstack import render_video, get_render_status
 
 router = APIRouter()
@@ -326,7 +326,7 @@ async def _process_and_send_video_bg(user_id: str, listing_id: str):
         room_size = str(listing.get("room_size", ""))
         price = str(listing.get("price", ""))
         
-        shotstack_payload = build_shotstack_json(listing, image_urls)
+        shotstack_payload = build_shotstack_json_v2(listing, image_urls)
         
         listing["storyboard_json"] = {} # deprecated
         listing["shotstack_payload"] = shotstack_payload
@@ -422,7 +422,7 @@ async def debug_shotstack_json(user_id: str):
         raise HTTPException(status_code=404, detail="Listing not found for this user/id")
         
     image_urls = await store.get_listing_images(listing_id)
-    payload = build_shotstack_json(listing, image_urls)
+    payload = build_shotstack_json_v2(listing, image_urls)
     
     return payload
 

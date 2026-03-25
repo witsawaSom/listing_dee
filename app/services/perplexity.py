@@ -149,64 +149,42 @@ async def _call_perplexity(system_prompt: str, user_prompt: str) -> dict:
 
 # ---- public API -------------------------------------------------------------
 
-
-async def fetch_trends() -> dict:
-    """Call Perplexity to get real-time TikTok trends for Thai real estate."""
-    system_prompt = (
-        "You are a Real-time Social Media Analyst specialized in Thai Real Estate "
-        "trends on TikTok and Instagram Reels. Return ONLY valid JSON."
-    )
-    return await _call_perplexity(system_prompt, _build_prompt())
-
-
-async def enrich_property(user_raw_input: str) -> dict:
-    """Call Perplexity to enrich property data from user input."""
-    system_prompt = (
-        "You are a Thai Real Estate Marketing Expert & Data Scientist. "
-        "Your goal is to parse messy user input, research property highlights, "
-        'and generate 4 high-conversion marketing hooks for "Fast-cut Aesthetic" '
-        "Reels (max 24 seconds). You must return ONLY a JSON object.\n\n"
-        "Logic for Hooks:\n"
-        "- Create punchy, short, and attention-grabbing Thai headlines.\n"
-        "- Prioritize these categories: Pet Friendly, Near BTS/MRT, Near University, "
-        "Lifestyle/Shopping, and Value for Money.\n"
-        '- Use "Sarcastic yet helpful" or "Urgent" tones where appropriate.'
-    )
-    return await _call_perplexity(system_prompt, _build_enrich_prompt(user_raw_input))
-
-
 def _build_parse_listing_prompt(user_text: str) -> str:
     return (
-        f'User Input Context: "{user_text}"\n\n'
-        "Task:\n"
-        "Extract exactly the following fields from the user input into a flat JSON format.\n"
-        "If a field is missing, set it to null.\n"
-        "Return EXACTLY this JSON structure without markdown formatting:\n"
-        "{\n"
-        '  "condo_name": "string",\n'
-        '  "status": "string",\n'
-        '  "area": "string",\n'
-        '  "room_size": "string",\n'
-        '  "floor_info": "string",\n'
-        '  "listing_type": "string",\n'
-        '  "near_bts": "string",\n'
-        '  "distance_bts": "string",\n'
-        '  "near_mrt": "string",\n'
-        '  "distance_mrt": "string",\n'
-        '  "near_apl": "string",\n'
-        '  "distance_apl": "string",\n'
-        '  "price": "string",\n'
-        '  "pet": boolean,\n'
-        '  "learning": "string",\n'
-        '  "distance_learning": "string"\n'
-        "}"
+        """
+            User Input Context: "{user_text}"
+            Task:
+            Extract exactly the following fields from the user input into a flat JSON format.
+            If a field is missing, set it to null.
+            Return EXACTLY this JSON structure without markdown formatting:
+            {
+            "condo_name": "string",
+            "status": "string",
+            "area": "string",
+            "room_size": "string",
+            "floor_info": "string",
+            "listing_type": "string",
+            "near_bts": "string",
+            "distance_bts": "string",
+            "near_mrt": "string",
+            "distance_mrt": "string",
+            "near_apl": "string",
+            "distance_apl": "string",
+            "price": "string",
+            "pet": boolean,
+            "learning": "string",
+            "distance_learning": "string"
+            }
+        """
     )
 
 async def parse_listing_text(user_text: str) -> dict:
     """Parse raw listing text into exactly 18 structure fields via Perplexity."""
     system_prompt = (
-        "You are a Thai Real Estate Data Extractor. "
-        "Your goal is to parse messy user input into the strict JSON schema provided. "
-        "Do not include any extra text or conversational fillers. ONLY output JSON."
+        """
+        You are a Thai Real Estate Data Extractor. "
+        Your goal is to parse messy user input into the strict JSON schema provided. 
+        Do not include any extra text or conversational fillers. ONLY output JSON.
+        """
     )
     return await _call_perplexity(system_prompt, _build_parse_listing_prompt(user_text))

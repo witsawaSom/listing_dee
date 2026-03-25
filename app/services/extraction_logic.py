@@ -1,193 +1,32 @@
-"""
-Perplexity AI service — calls the Chat Completions API (OpenAI-compatible)
-to fetch real-time TikTok trends and enrich property data.
-"""
-
-from __future__ import annotations
-
-import json
-import logging
 import re
-from datetime import datetime, timezone, timedelta
 
-import httpx
+def extract_contact_info(text):
+    # 1. ค้นหาเบอร์โทรศัพท์ (รองรับ 08x-xxx-xxxx, 02xxxxxxx, 09xxxxxxxx)
+    # รูปแบบ: เริ่มด้วย 0 ตามด้วยตัวเลข 8-9 ตัว และอาจจะมีขีด (-) หรือเว้นวรรค
+    phone_pattern = r'(0\d{1,2}[-.\s]?\d{3}[-.\s]?\d{3,4})'
+    phones = re.findall(phone_pattern, text)
+    
+    # 2. ค้นหา LINE ID
+    # ปกติคนมักจะพิมพ์ว่า Line: abc_123 หรือ ID: abc_123 หรือ @abc123
+    # เราจะดักจับคำสำคัญเหล่านี้แล้วเอาคำที่ตามหลังมา
+    line_pattern = r'(?:Line|ID|ไอดี|ไลน์|@)\s?[:\-]?\s?([a-zA-Z0-9._@-]+)'
+    line_ids = re.findall(line_pattern, text, re.IGNORECASE)
 
-from app.core.config import settings
+    # ทำความสะอาดข้อมูลเบอร์โทร (เอาขีด/เว้นวรรคออกให้เหลือแต่ตัวเลข)
+    clean_phones = [re.sub(r'[-.\s]', '', p) for p in phones]
 
-logger = logging.getLogger(__name__)
-
-# Bangkok timezone
-TH_TZ = timezone(timedelta(hours=7))
-
-PERPLEXITY_API_URL = "https://api.perplexity.ai/chat/completions"
-
-
-# ---- prompt templates -------------------------------------------------------
-
-
-def _build_prompt() -> str:
-    today = datetime.now(TH_TZ).strftime("%B %d, %Y")
-    return (
-        f"Date: {today}. Context: Extract the most current 'Listing to Reel' trends for the Thai property market (Condos and Houses).\n"
-        "Instructions:\n"
-        "- Identify 3 distinct Visual Styles currently viral (e.g., POV Walking, Fast-cut Aesthetic, Cinematic Drone-like panning).\n"
-        "- List 5 high-converting Hook Categories with specific Thai examples (e.g., Budget-focused, FOMO-driven, Luxury-aspiring).\n"
-        "- Identify Trending Audio Vibes and specific song genres popular for property content in Thailand right now.\n"
-        "- List 5-7 Effective Hashtags that are currently boosting reach in the Thai real estate niche.\n\n"
-        "Output Constraint: Return the results in the following JSON structure without any other text:\n"
-        "{\n"
-        '  "last_updated": "YYYY-MM-DD",\n'
-        '  "market_vibe": "Summary of current buyer sentiment in Thailand",\n'
-        '  "visual_trends": [\n'
-        "    {\n"
-        '      "style_name": "string",\n'
-        '      "description": "string",\n'
-        '      "shotstack_motion_suggestion": "string"\n'
-        "    }\n"
-        "  ],\n"
-        '  "hook_library": [\n'
-        "    {\n"
-        '      "category": "string",\n'
-        '      "thai_example": "string",\n'
-        '      "psychological_trigger": "string"\n'
-        "    }\n"
-        "  ],\n"
-        '  "audio_trends": {\n'
-        '    "vibe": "string",\n'
-        '    "recommended_genres": ["string"]\n'
-        "  },\n"
-        '  "trending_hashtags": ["string"]\n'
-        "}"
-    )
-
-def _build_enrich_prompt(user_raw_input: str) -> str:
-    today = datetime.now(TH_TZ).strftime("%B %d, %Y")
-    return (
-        f'User Input Context: "{user_raw_input}"\n'
-        f"Date: {today}\n\n"
-        "Task:\n"
-        "1. Analyze the input to extract official Project Name and Area.\n"
-        "2. Research specific project details including pet policy, transportation, and nearby landmarks.\n"
-        '3. Generate 4 Marketing Hooks based on the found data. Ensure headlines are under 10 words in Thai.\n\n'
-        "Return this exact JSON structure:\n"
-        "{\n"
-        '  "extracted_data": {\n'
-        '    "condo_name": "string (Official Thai Name)",\n'
-        '    "area": "string (General Zone)"\n'
-        "  },\n"
-        '  "project_info": {\n'
-        '    "is_pet_friendly": boolean,\n'
-        '    "room_size_range": "string",\n'
-        '    "typical_units": ["string"]\n'
-        "  },\n"
-        '  "transportation": {\n'
-        '    "bts": { "name": "string or null", "distance_meters": number or null },\n'
-        '    "mrt": { "name": "string or null", "distance_meters": number or null },\n'
-        '    "arl": { "name": "string or null", "distance_meters": number or null }\n'
-        "  },\n"
-        '  "nearby_places": {\n'
-        '    "education": { "name": "string", "distance_km": number },\n'
-        '    "shopping": { "name": "string", "distance_km": number }\n'
-        "  },\n"
-        '  "marketing_hooks": [\n'
-        "    {\n"
-        '      "category": "string (e.g., Pet Friendly, Near BTS, Near Uni, Price)",\n'
-        '      "headline": "ข้อความพาดหัวสั้นๆ กระแทกใจ (e.g., ทาสเฮ! คอนโดเลี้ยงสัตว์ได้ติด MRT)",\n'
-        '      "sub_headline": "ข้อความรองสั้นๆ (e.g., ผ่อนถูกกว่าเช่า เพียง X,XXX/ด.)"\n'
-        "    }\n"
-        "  ],\n"
-        '  "key_selling_point": "สรุปจุดเด่นสั้นๆ ไม่เกิน 15 คำ"\n'
-        "}"
-    )
-
-
-# ---- helpers ----------------------------------------------------------------
-
-_JSON_BLOCK_RE = re.compile(r"```(?:json)?\s*\n?(.*?)```", re.DOTALL)
-
-
-def _extract_json(text: str) -> dict:
-    """Extract the first JSON object from the model's response text."""
-    # try fenced code block first
-    m = _JSON_BLOCK_RE.search(text)
-    if m:
-        return json.loads(m.group(1).strip())
-
-    # try raw JSON
-    start = text.find("{")
-    end = text.rfind("}") + 1
-    if start != -1 and end > start:
-        return json.loads(text[start:end])
-
-    raise ValueError("No JSON object found in Perplexity response")
-
-
-async def _call_perplexity(system_prompt: str, user_prompt: str) -> dict:
-    """Call the Perplexity Chat Completions API and return parsed JSON."""
-    headers = {
-        "Authorization": f"Bearer {settings.PERPLEXITY_API_KEY}",
-        "Content-Type": "application/json",
-    }
-    payload = {
-        "model": "sonar",
-        "messages": [
-            {"role": "system", "content": system_prompt},
-            {"role": "user", "content": user_prompt},
-        ],
+    return {
+        "phone_no": clean_phones[0] if clean_phones else None,
+        "line_address": line_ids[0] if line_ids else None
     }
 
-    async with httpx.AsyncClient(timeout=60) as client:
-        response = await client.post(PERPLEXITY_API_URL, json=payload, headers=headers)
-        response.raise_for_status()
+# --- ทดสอบการใช้งาน ---
+raw_text = """
+ขายคอนโดใจกลางเมือง พร้อมอยู่มาก 
+ราคาเพียง 2.5 ล้านบาท เลี้ยงสัตว์ได้ 
+สนใจติดต่อ 081-234-5678 หรือทักไลน์มาที่ Line ID: pun_editor_99 ครับ
+"""
 
-    data = response.json()
-    raw_text = data["choices"][0]["message"]["content"]
-    logger.info("Perplexity response length: %d chars", len(raw_text))
-
-    return _extract_json(raw_text)
-
-
-# ---- public API -------------------------------------------------------------
-
-def _build_parse_listing_prompt(user_text: str) -> str:
-    return (
-        """
-            User Input Context: "{user_text}"
-            Task:
-            1. Extract exactly the following fields from the user input into a flat JSON format. If a field is missing, set it to null.
-            2. Analyze the input to extract official Project Name and Area.
-            3. Research specific project details including pet policy, transportation, and nearby landmarks.
-            4. Generate 4 Marketing Hooks based on the found data. Ensure headlines are under 10 words in Thai.
-            Return EXACTLY this JSON structure without markdown formatting:
-            {
-                    "condo_name": "string",
-                    "status": "string",
-                    "area": "string",
-                    "room_size": "string",
-                    "floor_info": "string",
-                    "listing_type": "string",  ขาย/เช่า
-                    "near_bts": "string",
-                    "meter_bts": "int",
-                    "near_mrt": "string",
-                    "meter_mrt": "int",
-                    "near_arl": "string",
-                    "meter_arl": "int",
-                    "price": "int",
-                    "pet": boolean,
-                    "learning": "string",
-                    "meter_learning": "int",
-                    "new": "boolean" true มือหนึ่ง/false มือสอง/ null คือไม่มีข้อมูล
-            }
-        """
-    )
-
-async def parse_listing_text(user_text: str) -> dict:
-    """Parse raw listing text into exactly 18 structure fields via Perplexity."""
-    system_prompt = (
-        """
-        You are a Thai Real Estate Data Extractor.
-        Your goal is to parse messy user input into the strict JSON schema provided. 
-        Do not include any extra text or conversational fillers. ONLY output JSON.
-        """
-    )
-    return await _call_perplexity(system_prompt, _build_parse_listing_prompt(user_text))
+contact = extract_contact_info(raw_text)
+print(f"เบอร์โทร: {contact['phone']}")
+print(f"LINE ID: {contact['line_id']}")

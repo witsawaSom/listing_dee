@@ -236,7 +236,7 @@ def build_shotstack_json(listing: Dict[str, Any], image_urls: List[str]) -> Dict
     
     return payload
 
-def build_shotstack_json_v2(listing: Dict[str, Any], image_urls: List[str]) -> Dict[str, Any]:
+def build_shotstack_json_v2(listing: Dict[str, Any], image_urls: List[str],user: Dict[str, Any]) -> Dict[str, Any]:
     text_clips = []
     image_clips = []
     tracks = []
@@ -262,7 +262,7 @@ def build_shotstack_json_v2(listing: Dict[str, Any], image_urls: List[str]) -> D
     # add image cta
     image_clips.append(_create_scene_clip(image_urls[0], start, 3.2))
     # add text cta
-    tracks.append(_create_clip(_create_cta_text_clip(listing.get("contact_phone"),listing.get("contact_line"), startText, 3)))
+    tracks.append(_create_clip(_create_cta_text_clip(user.get("phone_no"),user.get("line_address"), startText, 3)))
     
     tracks.append(_create_clip(image_clips))
     

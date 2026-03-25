@@ -154,26 +154,29 @@ def _build_parse_listing_prompt(user_text: str) -> str:
         """
             User Input Context: "{user_text}"
             Task:
-            Extract exactly the following fields from the user input into a flat JSON format.
-            If a field is missing, set it to null.
+            1. Extract exactly the following fields from the user input into a flat JSON format. If a field is missing, set it to null.
+            2. Analyze the input to extract official Project Name and Area.
+            3. Research specific project details including pet policy, transportation, and nearby landmarks.
+            4. Generate 4 Marketing Hooks based on the found data. Ensure headlines are under 10 words in Thai.
             Return EXACTLY this JSON structure without markdown formatting:
             {
-            "condo_name": "string",
-            "status": "string",
-            "area": "string",
-            "room_size": "string",
-            "floor_info": "string",
-            "listing_type": "string",
-            "near_bts": "string",
-            "distance_bts": "string",
-            "near_mrt": "string",
-            "distance_mrt": "string",
-            "near_apl": "string",
-            "distance_apl": "string",
-            "price": "string",
-            "pet": boolean,
-            "learning": "string",
-            "distance_learning": "string"
+                    "condo_name": "string",
+                    "status": "string",
+                    "area": "string",
+                    "room_size": "string",
+                    "floor_info": "string",
+                    "listing_type": "string",  ขาย/เช่า
+                    "near_bts": "string",
+                    "meter_bts": "int",
+                    "near_mrt": "string",
+                    "meter_mrt": "int",
+                    "near_arl": "string",
+                    "meter_arl": "int",
+                    "price": "int",
+                    "pet": boolean,
+                    "learning": "string",
+                    "meter_learning": "int",
+                    "new": "boolean" true มือหนึ่ง/false มือสอง/ null คือไม่มีข้อมูล
             }
         """
     )
@@ -182,7 +185,7 @@ async def parse_listing_text(user_text: str) -> dict:
     """Parse raw listing text into exactly 18 structure fields via Perplexity."""
     system_prompt = (
         """
-        You are a Thai Real Estate Data Extractor. "
+        You are a Thai Real Estate Data Extractor.
         Your goal is to parse messy user input into the strict JSON schema provided. 
         Do not include any extra text or conversational fillers. ONLY output JSON.
         """

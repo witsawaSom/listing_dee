@@ -245,22 +245,22 @@ def build_shotstack_json_v2(listing: Dict[str, Any], image_urls: List[str],user:
     startText = 0
 
     # add text hook
-    tracks.append(_create_clip(_create_text_clip(listing.get("hook"), startText, 3.2)))
+    tracks.append(_create_clip(_create_hook_text_clip(listing.get("hook"))))
     startText += 3.2
     # add image hook
-    image_clips.append(_create_scene_clip(image_urls[-1], start, 3))
+    image_clips.append(_create_scene_clip(image_urls[-1]["storage_url"], start, 3))
     start += 3
 
     for item in image_urls:
          # add text hook
-        tracks.append(_create_clip(_create_text_clip(item.get("ai_label", ""), startText, 3)))
+        tracks.append(_create_clip(_create_label_text_clip(item.get("ai_label", ""), startText, 3)))
         startText += 3
         # add image between
         image_clips.append(_create_scene_clip(item.get("storage_url", ""), start, 3))
         start += 3
 
     # add image cta
-    image_clips.append(_create_scene_clip(image_urls[0], start, 3.2))
+    image_clips.append(_create_scene_clip(image_urls[0]["storage_url"], start, 3.2))
     # add text cta
     tracks.append(_create_clip(_create_cta_text_clip(user.get("phone_no"),user.get("line_address"), startText, 3)))
     
@@ -288,11 +288,16 @@ def build_shotstack_json_v2(listing: Dict[str, Any], image_urls: List[str],user:
     
     return payload
 
-def _create_clip(clips: List[Dict[str, Any]]) -> Dict[str, Any]:
+def _create_clip(clips: Any) -> Dict[str, Any]:
+    # If a single dictionary is passed instead of a list, wrap it in a list []
+    if isinstance(clips, dict):
+        clips = [clips]
+    
     track: Dict[str, Any] = {
         "clips": clips
     }
     return track
+
 
 def _create_text_with_icon(text: str,type: str) -> str:
     if type == "bts":

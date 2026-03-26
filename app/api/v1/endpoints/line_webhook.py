@@ -14,6 +14,7 @@ from fastapi import APIRouter, Header, HTTPException, Request, BackgroundTasks
 
 from app.services import store, line_bot
 from app.services.perplexity import parse_listing_text
+from app.services.hooks import generate_hooks
 from app.services.vision import analyze_room_image
 from app.services.storyboard import generate_storyboard
 from app.services.shotstack_builder import build_shotstack_json, build_shotstack_json_v2

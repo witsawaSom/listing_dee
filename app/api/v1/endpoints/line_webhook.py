@@ -17,7 +17,7 @@ from app.services.perplexity import parse_listing_text
 from app.services.hooks import generate_hooks
 from app.services.vision import analyze_room_image
 from app.services.storyboard import generate_storyboard
-from app.services.shotstack_builder import build_shotstack_json, build_shotstack_json_v2
+from app.services.shotstack_builder import build_shotstack_json
 from app.services.shotstack import render_video, get_render_status
 
 router = APIRouter()

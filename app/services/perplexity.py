@@ -211,3 +211,57 @@ async def parse_listing_text(user_text: str) -> dict:
         """
     )
     return await _call_perplexity(system_prompt, _build_parse_listing_prompt(user_text))
+
+
+# ---------------------------------------------------------------------------
+# Research mode: ค้นหาข้อมูลโครงการจากชื่อจริง (ไม่ใช่แค่ parse text)
+# ---------------------------------------------------------------------------
+
+def _build_research_prompt(project_name: str) -> str:
+    """สร้าง prompt ให้ Perplexity ค้นหาข้อมูลโครงการจากชื่อในอินเทอร์เน็ต"""
+    return (
+        f"""
+        Project Name: "{project_name}"
+
+        Task: Research this Thai real estate project from the internet and return verified data.
+        - Find the official project name, area/district, and location details
+        - Look up BTS / MRT / Airport Rail Link proximity (prefer BTS line first)
+        - Find price range (ราคาเริ่มต้น or typical price, as integer THB)
+        - Find room size range (e.g. "30-65 ตร.ม.")
+        - Check pet policy (true=อนุญาต, false=ไม่อนุญาต, null=ไม่ทราบ)
+        - Find the closest school or university and distance
+        - If data is not available from internet, return null for that field
+
+        Return EXACTLY this flat JSON structure without markdown or extra text:
+        {{
+            "condo_name": "official project name in Thai or English",
+            "area": "general zone or district in Thai e.g. สุขุมวิท, ลาดพร้าว",
+            "listing_type": null,
+            "price": starting price as integer (THB) or null,
+            "room_size": "e.g. 30-65 ตร.ม." or null,
+            "floor_info": null,
+            "status": null,
+            "near_bts": "closest BTS station name Thai" or null,
+            "meter_bts": distance in meters as integer or null,
+            "near_mrt": "closest MRT station name Thai" or null,
+            "meter_mrt": distance in meters as integer or null,
+            "near_arl": "closest Airport Rail Link station Thai" or null,
+            "meter_arl": distance in meters as integer or null,
+            "pet": true/false/null,
+            "learning": "closest school or university name Thai" or null,
+            "meter_learning": distance in meters as integer or null,
+            "new": null
+        }}
+        """
+    )
+
+
+async def research_listing_by_name(project_name: str) -> dict:
+    """ค้นหาข้อมูลโครงการอสังหาฯ จากชื่อโครงการผ่าน Perplexity (research mode)."""
+    system_prompt = (
+        "You are a Thai Real Estate Researcher with access to the internet. "
+        "Research the given project name and return accurate data from real sources. "
+        "ONLY output valid JSON. Do NOT include markdown, commentary, or extra text."
+    )
+    return await _call_perplexity(system_prompt, _build_research_prompt(project_name))
+

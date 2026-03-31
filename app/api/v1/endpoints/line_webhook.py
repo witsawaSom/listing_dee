@@ -51,10 +51,10 @@ async def handle_follow_event(user_id: str, reply_token: str) -> None:
         "สวัสดีค่ะ ยินดีต้อนรับสู่ Listing Dee! 🏠✨\n\n"
         "หนูช่วยสร้างวิดีโอโฆษณาอสังหาริมทรัพย์แบบอัตโนมัติให้พี่ได้เลยค่ะ\n\n"
         "วิธีใช้:\n"
-        "1️⃣ ส่งรายละเอียดโครงการ (ชื่อ ทำเล ราคา ประเภทขาย/เช่า)\n"
+        "1️⃣ ส่งชื่อโครงการ\n"
         "2️⃣ ส่งรูปภาพ 1-5 รูป\n"
         "3️⃣ เลือกแคปชั่น แล้วรับวิดีโอได้เลยค่ะ! 🎬\n\n"
-        "เริ่มเลยได้เลยค่ะ พิมพ์ข้อมูลอสังหาที่ต้องการโฆษณามาได้เลยนะคะ 😊"
+        "เริ่มเลยค่ะ 📝 ส่งชื่อโครงการที่ต้องการโฆษณามาได้เลยนะคะ"
     )
     await line_bot.reply_text_message(reply_token, welcome)
 
@@ -97,13 +97,13 @@ async def handle_text_logic(user_id, reply_token, text, state):
     status = state.get("status", "idle")
 
     # 0. Global Reset Command
-    if text == "เริ่มทำงานใหม่":
+    if text in ["เริ่มทำงานใหม่", "เริ่มต้นใหม่"]:
         await _save_state(user_id, {"status": "idle", "current_listing_id": None, "images_count": 0, "accumulated_text": ""})
-        greeting = (
+        await line_bot.reply_text_message(
+            reply_token,
             "เริ่มต้นใหม่เรียบร้อยค่ะ 🔄\n\n"
-            "พี่สามารถส่งรายละเอียดโครงการที่ต้องการขายหรือเช่าพร้อมรูปภาพไม่เกิน 5 รูปมาให้หนูได้เลยค่ะ"
+            "📝 รบกวนส่งชื่อโครงการที่ต้องการโฆษณามาได้เลยค่ะ"
         )
-        await line_bot.reply_text_message(reply_token, greeting)
         return
 
     # 1. Global Commands (คำสั่งลัดที่ใช้ได้เกือบทุกสถานะ ยกเว้นตอนรอยืนยัน render)
@@ -124,58 +124,111 @@ async def handle_text_logic(user_id, reply_token, text, state):
         await process_render_confirmation(user_id, reply_token, text, state)
     elif status == "collecting_images":
         await line_bot.reply_text_message(reply_token, "ตอนนี้หนูรอรูปภาพอยู่นะคะ 📸 รบกวนส่งเป็นรูปภาพ หรือ พิมพ์ 'สร้าง' เพื่อเริ่มทำวิดีโอค่ะ")
+    elif status == "waiting_info":
+        # รอข้อมูลที่ขาด: user สามารถ พิมพ์ข้อมูลเพิ่ม หรือ พิมพ์ "ข้าม" เพื่อเดินหน้าต่อเลย
+        if text.strip() in ["ข้าม", "skip"]:
+            await _skip_missing_fields(user_id, reply_token, state)
+        else:
+            await process_supplemental_info(user_id, reply_token, text, state)
     else:
-        # สถานะ idle หรือ waiting_info ให้ไปรวมข้อมูล Listing
-        await process_listing_parsing(user_id, reply_token, text, state)
+        # idle: รอชื่อโครงการ → research mode
+        await process_project_name(user_id, reply_token, text, state)
 
-async def process_listing_parsing(user_id, reply_token, text, state):
-    """วิเคราะห์ข้อมูลคอนโดจาก Text"""
-    # ตอบกลับทันทีเพื่อให้ผู้ใช้รู้ว่า Bot กำลังทำงาน (ใช้ Reply Token ตรงนี้)
-    await line_bot.reply_text_message(reply_token, "⏳ กำลังวิเคราะห์ข้อมูลอสังหาริมทรัพย์ให้พี่นะคะ รอแป๊บนึงนะคะ...")
+# ---------------------------------------------------------
+# RESEARCH MODE: รับชื่อโครงการ → ค้นหาข้อมูลผ่าน Perplexity
+# ---------------------------------------------------------
 
-    acc = state.get("accumulated_text", "")
-    combined = f"{acc}\n{text}" if acc else text
+async def process_project_name(user_id, reply_token, text, state):
+    """รับชื่อโครงการจาก user แล้วใช้ parse_listing_text ซึ่ง Perplexity จะ research โครงการจากอินเตอร์เน็ตเอง"""
+    await line_bot.reply_text_message(
+        reply_token,
+        f"⏳ กำลังค้นหาข้อมูลโครงการ '{text}' ให้พี่นะคะ รอแป๊บนึงนะคะ..."
+    )
 
     try:
-        parsed_data = await parse_listing_text(combined)
+        researched = await parse_listing_text(text)
     except Exception as e:
-        logger.error("parse_listing_text failed: %s", e)
+        logger.error("parse_listing_text (project name) failed: %s", e)
         await line_bot.push_text_message(
             user_id,
-            "ขออภัยค่ะ หนูประมวลผลข้อมูลไม่ได้ช่วงนี้ รบกวนลองส่งรายละเอียดใหม่อีกครั้งนะคะ 🙏"
+            "ขอโทษด้วยนะคะ หนูค้นหาข้อมูลไม่ได้ตอนนี้ รบกวนลองอีกครั้ง หรือใส่ชื่อโครงการใหม่นะคะ 🙏"
         )
         return
 
-    listing_id = state.get("current_listing_id") or str(uuid.uuid4())
-
+    listing_id = str(uuid.uuid4())
     try:
-        await store.save_listing(listing_id, {"user_id": user_id, **parsed_data})
+        await store.save_listing(listing_id, {"user_id": user_id, **researched})
     except Exception as e:
         logger.error("save_listing failed: %s", e)
 
-    # เช็กข้อมูลสำคัญ (Condo Name, Area, Price, Type)
+    await _check_and_continue(user_id, reply_token, listing_id, researched, state)
+
+
+async def process_supplemental_info(user_id, reply_token, text, state):
+    """รับข้อมูลเพิ่มเติมจาก user ในสถานะ waiting_info → parse และ merge กับข้อมูลเดิมใน DB"""
+    await line_bot.reply_text_message(reply_token, "⏳ รับทราบแล้วค่ะ กำลังประมวลผลอยู่นะคะ...")
+
+    listing_id = state.get("current_listing_id")
+    try:
+        supplement = await parse_listing_text(text)
+    except Exception as e:
+        logger.error("parse_listing_text failed: %s", e)
+        await line_bot.push_text_message(user_id, "หนูประมวลผลไม่ได้ รบกวนลองอีกครั้งนะคะ 🙏")
+        return
+
+    # เอาเฉพาะ field ที่ไม่เป็น null ไปอัปเดต
+    non_null = {k: v for k, v in supplement.items() if v not in (None, "", "null", "None", "Unknown", "ไม่ระบุ")}
+    if non_null and listing_id:
+        try:
+            await store.save_listing(listing_id, non_null)
+        except Exception as e:
+            logger.error("save_listing (supplement) failed: %s", e)
+
+    # ดึงข้อมูลสดจาก DB แล้วเช็ค missing fields
+    current_listing = await store.get_listing(listing_id) or {}
+    await _check_and_continue(user_id, reply_token, listing_id, current_listing, state)
+
+
+async def _check_and_continue(user_id, reply_token_or_none, listing_id, listing_data, state):
+    """เช็ค critical fields แล้วตัดสินใจว่าจะถามเพิ่มหรือไปขั้นรับรูป"""
     critical_fields = {
         "condo_name": "ชื่อโครงการ",
         "area": "ย่าน/ทำเล",
         "price": "ราคา",
         "listing_type": "ประเภท (ขาย/เช่า)",
     }
+    missing = [
+        th for k, th in critical_fields.items()
+        if str(listing_data.get(k, "")).strip() in ("", "null", "None", "Unknown", "ไม่ระบุ", "None")
+    ]
 
-    missing = []
-    for k, th_name in critical_fields.items():
-        val = parsed_data.get(k)
-        if val in ("Unknown", "null", "ไม่ระบุ", "None", None, ""):
-            missing.append(th_name)
+    def push(msg): return line_bot.push_text_message(user_id, msg)
 
     if missing:
-        new_state = {**state, "status": "waiting_info", "accumulated_text": combined, "current_listing_id": listing_id}
         missing_list_str = "\n".join([f"- {m}" for m in missing])
-        await line_bot.push_text_message(user_id, f"หนูได้ข้อมูลแล้วค่ะ แต่ยังขาดข้อมูลสำคัญ ดังนี้:\n{missing_list_str}\n\nรบกวนพิมพ์บอกเพิ่มหน่อยนะคะ!")
+        new_state = {**state, "status": "waiting_info", "current_listing_id": listing_id}
+        await _save_state(user_id, new_state)
+        await push(
+            f"ได้รับข้อมูลแล้วค่ะ ✅ ยังขาด field สำคัญ:\n{missing_list_str}\n\n"
+            "พิมพ์โดยสรุปสั้น เช่น 'ทำเล สุขุมวิท ราคา 3500000 ประเภทขาย'\n"
+            "หรือพิมพ์ 'ข้าม' เพื่อเดินหน้าเลยและเพิ่มทีหลังได้ค่ะ"
+        )
     else:
-        new_state = {**state, "status": "collecting_images", "accumulated_text": combined, "current_listing_id": listing_id}
-        await line_bot.push_text_message(user_id, "ข้อมูลครบค่ะ! ส่งรูปมาได้เลย (1-5 รูป) หรือพิมพ์ 'สร้าง' ได้เลยค่ะ 📸")
+        new_state = {**state, "status": "collecting_images", "current_listing_id": listing_id}
+        await _save_state(user_id, new_state)
+        await push("ข้อมูลครบค่ะ! ส่งรูปมาได้เลย (1-5 รูป) หรือพิมพ์ 'สร้าง' ได้เลยค่ะ 📸")
 
+
+async def _skip_missing_fields(user_id, reply_token, state):
+    """ข้ามข้อมูลที่ยังขาด แล้วเดินหน้าไปรับรูปเลย"""
+    new_state = {**state, "status": "collecting_images"}
     await _save_state(user_id, new_state)
+    await line_bot.reply_text_message(
+        reply_token,
+        "ได้ค่ะ! ข้ามไปเป็น ส่งรูปภาพ 1-5 รูปมาได้เลยนะคะ 📸\n"
+        "(สามารถเพิ่มหรือสั่งเพิ่มภายหลังได้)"
+    )
+
 
 # ---------------------------------------------------------
 # IMAGE LOGIC HANDLERS

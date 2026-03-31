@@ -71,22 +71,37 @@ async def get_listing(listing_id: str) -> dict[str, Any] | None:
 
 
 
+
+# คอลัมน์ที่มีจริงในตาราง users — ห้ามส่ง field อื่นไป Supabase เด็ดขาด
+_VALID_USER_DB_COLUMNS = {"status", "display_name", "credit_balance", "line_address", "phone_no"}
+
 async def save_user_state(user_id: str, state_data: dict[str, Any]) -> None:
-    """Save or update LINE user conversation state."""
+    """Save or update LINE user conversation state.
+    
+    Only persists columns that exist in the users table schema.
+    Transient session fields (current_listing_id, images_count, hooks, etc.)
+    are handled by _memory_state in the webhook layer.
+    """
     if not supabase:
         logger.error("Supabase client is not initialized.")
         return
 
     try:
+        # กรองเฉพาะ field ที่มีจริงใน DB schema เพื่อป้องกัน Supabase error
+        db_payload = {k: v for k, v in state_data.items() if k in _VALID_USER_DB_COLUMNS}
+        if not db_payload:
+            return  # ไม่มีอะไรต้อง persist ลง DB
+
         existing = await get_user_state(user_id)
-        payload = {"user_id": user_id, **state_data}
-        
+        full_payload = {"user_id": user_id, **db_payload}
+
         if existing:
-            supabase.table("users").update(payload).eq("user_id", user_id).execute()
+            supabase.table("users").update(full_payload).eq("user_id", user_id).execute()
         else:
-            supabase.table("users").insert(payload).execute()
+            supabase.table("users").insert(full_payload).execute()
     except Exception as exc:
         logger.error("Failed to save user state to Supabase: %s", exc)
+
 
 async def get_user_state(user_id: str) -> dict[str, Any] | None:
     """Retrieve user state by ID. Returns None if not found."""
@@ -202,13 +217,15 @@ async def get_listing_images(listing_id: str) -> list[dict[str, str]]:
         return []
 
 
-async def save_user_contact(user_id: str, contact_text: str) -> None:
-    """Save contact info string to the users table."""
+async def save_user_contact(user_id: str, phone_no: str, line_address: str = "") -> None:
+    """Save contact info (phone number and LINE ID) to the users table."""
     if not supabase:
         return
     try:
-        # Try to parse phone/line from free text if possible, otherwise store raw
-        supabase.table("users").update({"contact_info": contact_text}).eq("user_id", user_id).execute()
-        logger.info("Saved contact info for user %s", user_id)
+        payload: dict = {"phone_no": phone_no}
+        if line_address:
+            payload["line_address"] = line_address
+        supabase.table("users").update(payload).eq("user_id", user_id).execute()
+        logger.info("Saved contact info for user %s: phone=%s, line=%s", user_id, phone_no, line_address)
     except Exception as exc:
         logger.error("Failed to save user contact: %s", exc)

@@ -6,6 +6,7 @@ import logging
 import uuid
 import base64
 import asyncio
+import re
 from typing import Any
 
 from fastapi import APIRouter, Header, HTTPException, Request, BackgroundTasks
@@ -38,6 +39,24 @@ async def _save_state(user_id: str, data: dict) -> None:
         await store.save_user_state(user_id, data)
     except Exception:
         pass
+
+# ---------------------------------------------------------------------------
+# Follow Event handler
+# ---------------------------------------------------------------------------
+
+async def handle_follow_event(user_id: str, reply_token: str) -> None:
+    """ส่งข้อความต้อนรับเมื่อมีคน Follow Bot"""
+    await _save_state(user_id, {"status": "idle", "images_count": 0, "accumulated_text": ""})
+    welcome = (
+        "สวัสดีค่ะ ยินดีต้อนรับสู่ Listing Dee! 🏠✨\n\n"
+        "หนูช่วยสร้างวิดีโอโฆษณาอสังหาริมทรัพย์แบบอัตโนมัติให้พี่ได้เลยค่ะ\n\n"
+        "วิธีใช้:\n"
+        "1️⃣ ส่งรายละเอียดโครงการ (ชื่อ ทำเล ราคา ประเภทขาย/เช่า)\n"
+        "2️⃣ ส่งรูปภาพ 1-5 รูป\n"
+        "3️⃣ เลือกแคปชั่น แล้วรับวิดีโอได้เลยค่ะ! 🎬\n\n"
+        "เริ่มเลยได้เลยค่ะ พิมพ์ข้อมูลอสังหาที่ต้องการโฆษณามาได้เลยนะคะ 😊"
+    )
+    await line_bot.reply_text_message(reply_token, welcome)
 
 # ---------------------------------------------------------------------------
 # Event handler
@@ -88,23 +107,32 @@ async def handle_text_logic(user_id, reply_token, text, state):
         return
 
     # 1. Global Commands (คำสั่งลัดที่ใช้ได้เกือบทุกสถานะ ยกเว้นตอนรอยืนยัน render)
-    if text in ["สร้าง", "ทำ", "พอแล้ว"] and status not in ("waiting_render_confirm", "choosing_hook"):
+    if text in ["สร้าง", "ทำ", "พอแล้ว"] and status not in ("waiting_render_confirm", "choosing_hook", "waiting_contact_info"):
+        img_count = state.get("images_count", 0)
+        if img_count < 1:
+            await line_bot.reply_text_message(reply_token, "พี่ต้องส่งรูปภาพให้หนูอย่างน้อย 1 รูปก่อนนะคะ ถึงจะสร้างวิดีโอได้ 📸")
+            return
         await trigger_hook_generation(user_id, reply_token, state)
         return
 
     # 2. State-based Logic
     if status == "choosing_hook":
         await process_hook_selection(user_id, reply_token, text, state)
-    elif status == "waiting_render_confirm":
-        await process_render_confirmation(user_id, reply_token, text, state)
     elif status == "waiting_contact_info":
         await process_contact_info(user_id, reply_token, text, state)
+    elif status == "waiting_render_confirm":
+        await process_render_confirmation(user_id, reply_token, text, state)
+    elif status == "collecting_images":
+        await line_bot.reply_text_message(reply_token, "ตอนนี้หนูรอรูปภาพอยู่นะคะ 📸 รบกวนส่งเป็นรูปภาพ หรือ พิมพ์ 'สร้าง' เพื่อเริ่มทำวิดีโอค่ะ")
     else:
         # สถานะ idle หรือ waiting_info ให้ไปรวมข้อมูล Listing
         await process_listing_parsing(user_id, reply_token, text, state)
 
 async def process_listing_parsing(user_id, reply_token, text, state):
     """วิเคราะห์ข้อมูลคอนโดจาก Text"""
+    # ตอบกลับทันทีเพื่อให้ผู้ใช้รู้ว่า Bot กำลังทำงาน (ใช้ Reply Token ตรงนี้)
+    await line_bot.reply_text_message(reply_token, "⏳ กำลังวิเคราะห์ข้อมูลอสังหาริมทรัพย์ให้พี่นะคะ รอแป๊บนึงนะคะ...")
+
     acc = state.get("accumulated_text", "")
     combined = f"{acc}\n{text}" if acc else text
 
@@ -112,8 +140,8 @@ async def process_listing_parsing(user_id, reply_token, text, state):
         parsed_data = await parse_listing_text(combined)
     except Exception as e:
         logger.error("parse_listing_text failed: %s", e)
-        await line_bot.reply_text_message(
-            reply_token,
+        await line_bot.push_text_message(
+            user_id,
             "ขออภัยค่ะ หนูประมวลผลข้อมูลไม่ได้ช่วงนี้ รบกวนลองส่งรายละเอียดใหม่อีกครั้งนะคะ 🙏"
         )
         return
@@ -142,10 +170,10 @@ async def process_listing_parsing(user_id, reply_token, text, state):
     if missing:
         new_state = {**state, "status": "waiting_info", "accumulated_text": combined, "current_listing_id": listing_id}
         missing_list_str = "\n".join([f"- {m}" for m in missing])
-        await line_bot.reply_text_message(reply_token, f"หนูได้ข้อมูลแล้วค่ะ แต่ยังขาดข้อมูลสำคัญ ดังนี้:\n{missing_list_str}\n\nรบกวนพิมพ์บอกเพิ่มหน่อยนะคะ!")
+        await line_bot.push_text_message(user_id, f"หนูได้ข้อมูลแล้วค่ะ แต่ยังขาดข้อมูลสำคัญ ดังนี้:\n{missing_list_str}\n\nรบกวนพิมพ์บอกเพิ่มหน่อยนะคะ!")
     else:
         new_state = {**state, "status": "collecting_images", "accumulated_text": combined, "current_listing_id": listing_id}
-        await line_bot.reply_text_message(reply_token, "ข้อมูลครบค่ะ! ส่งรูปมาได้เลย (1-5 รูป) หรือพิมพ์ 'สร้าง' ได้เลยค่ะ 📸")
+        await line_bot.push_text_message(user_id, "ข้อมูลครบค่ะ! ส่งรูปมาได้เลย (1-5 รูป) หรือพิมพ์ 'สร้าง' ได้เลยค่ะ 📸")
 
     await _save_state(user_id, new_state)
 
@@ -155,7 +183,20 @@ async def process_listing_parsing(user_id, reply_token, text, state):
 
 async def handle_image_logic(user_id, reply_token, message, state, base_url):
     """ดาวน์โหลด วิเคราะห์ และเก็บรูปภาพ"""
-    listing_id = state.get("current_listing_id") or str(uuid.uuid4())
+    # Guard 1: ต้องมีข้อมูลอสังหาก่อน ไม่อนุญาตให้ส่งรูปก่อนมี listing
+    if not state.get("current_listing_id"):
+        await line_bot.reply_text_message(reply_token, "รบกวนส่งรายละเอียดอสังหาริมทรัพย์ให้หนูก่อนนะคะ แล้วค่อยส่งรูปตามมาได้เลยค่ะ 🏠")
+        return
+
+    # Guard 2: ถ้าสถานะยังรอข้อมูลเพิ่มเติมอยู่ ให้บอกเป็นรูปจะทำให้ listing มีรูปแต่ไม่มีข้อมูลครบ
+    if state.get("status") == "waiting_info":
+        await line_bot.reply_text_message(
+            reply_token,
+            "ยังขาดข้อมูลอยู่นะคะ 📝 รบกวนพิมพ์ข้อมูลที่ขาดอยู่ให้ครบก่อน แล้วค่อยส่งรูปพร้อมกันนะคะ"
+        )
+        return
+
+    listing_id = state.get("current_listing_id")
 
     # ดึง count จาก DB ตรงๆ เพื่อป้องกัน race condition กรณีส่งรูปหลายรูปพร้อมกัน
     try:
@@ -221,18 +262,25 @@ async def trigger_hook_generation(user_id, reply_token, state):
 
     await _save_state(user_id, {**state, "status": "choosing_hook", "hooks": hooks})
     nl = "\n".join([f"{i+1}. {h}" for i, h in enumerate(hooks)])
-    await line_bot.reply_text_message(reply_token, f"เลือกแคปชั่นที่ชอบโดยพิมพ์หมายเลขนะคะ:\n{nl}")
+    await line_bot.reply_text_message(reply_token, f"เลือกแคปชั่นที่ชอบโดยพิมพ์หมายเลข 1-{len(hooks)} นะคะ:\n\n{nl}")
 
 async def process_hook_selection(user_id, reply_token, text, state):
     """รับหมายเลข Hook ที่ user เลือก แล้วย้ายไปขั้นยืนยัน render"""
     hooks = state.get("hooks", [])
+
+    # Guard: hooks หายหลัง server restart ให้สร้างใหม่
+    if not hooks:
+        await line_bot.reply_text_message(
+            reply_token,
+            "ขอโทษด้วยนะคะ ข้อมูลแคปชั่นแป๊ปขาดหายไป รบกวนพิมพ์ 'สร้าง' เพื่อสร้างแคปชั่นใหม่ได้เลยค่ะ"
+        )
+        return
+
     try:
         idx = int(text.strip()) - 1
         if 0 <= idx < len(hooks):
             selected_hook = hooks[idx]
-            new_state = {**state, "status": "waiting_render_confirm", "selected_hook": selected_hook}
-            await _save_state(user_id, new_state)
-
+            
             # บันทึก hook ที่เลือกลง listings.hook
             listing_id = state.get("current_listing_id")
             if listing_id:
@@ -241,33 +289,88 @@ async def process_hook_selection(user_id, reply_token, text, state):
                 except Exception as e:
                     logger.error("Failed to save hook to listing: %s", e)
 
-            await line_bot.reply_text_message(
-                reply_token,
-                f"เลือก:\n\"{selected_hook}\"\n\nพิมพ์ 'ยืนยัน' เพื่อเริ่มตัดต่อวิดีโอ (ใช้ 10 เครดิต)\nหรือพิมพ์หมายเลขใหม่เพื่อเปลี่ยนแคปชั่นค่ะ"
-            )
+            # ตรวจสอบว่ามี phone_no บันทึกในระบบแล้วหรือยัง
+            user_info = await store.get_user_state(user_id)
+            has_contact = user_info and user_info.get("phone_no")
+            
+            if has_contact:
+                new_state = {**state, "status": "waiting_render_confirm", "selected_hook": selected_hook}
+                await _save_state(user_id, new_state)
+                await line_bot.reply_text_message(
+                    reply_token,
+                    f"เลือก:\n\"{selected_hook}\"\n\nพิมพ์ 'ยืนยัน' เพื่อเริ่มตัดต่อวิดีโอ (ใช้เบอร์โทรเดิม: {user_info.get('phone_no')})\nหรือพิมพ์หมายเลขแคปชั่นใหม่เพื่อเปลี่ยนค่ะ"
+                )
+            else:
+                new_state = {**state, "status": "waiting_contact_info", "selected_hook": selected_hook}
+                await _save_state(user_id, new_state)
+                await line_bot.reply_text_message(
+                    reply_token,
+                    f"เลือก:\n\"{selected_hook}\"\n\n"
+                    "รบกวนพิมพ์ข้อมูลติดต่อที่ต้องการให้แสดงในวิดีโอนะคะ ☎️\n"
+                    "ตัวอย่าง:\n"
+                    "0812345678\n"
+                    "@mylineid"
+                )
         else:
             await line_bot.reply_text_message(reply_token, f"กรุณาพิมพ์หมายเลข 1-{len(hooks)} เท่านั้นนะคะ")
     except ValueError:
         await line_bot.reply_text_message(reply_token, f"กรุณาพิมพ์ตัวเลขเพื่อเลือกแคปชั่นนะคะ (1-{len(hooks)})")
 
+
 async def process_contact_info(user_id, reply_token, text, state):
     """รับข้อมูลติดต่อจาก user แล้วบันทึกและเดินหน้าต่อ"""
-    await store.save_user_contact(user_id, text)
+    # แยก phone_no และ line_address จาก text
+    phone_match = re.search(r'0\d[\d\-\s]{7,10}', text)
+    phone_no = re.sub(r'[\s\-]', '', phone_match.group(0)) if phone_match else ""
+
+    line_match = re.search(r'@[\w\.\-]+', text)
+    if line_match:
+        line_address = line_match.group(0)
+    else:
+        # ถ้าไม่มี @ ให้เอาส่วนที่ไม่ใช่เบอร์โทรมาเป็น line_address
+        cleaned = re.sub(r'0\d[\d\-\s]{7,10}', '', text).strip()
+        line_address = cleaned if cleaned and cleaned != phone_no else ""
+
+    # ถ้าแยกเบอร์ไม่ได้เลย เอา text ทั้งก้อนใส่ phone_no
+    if not phone_no:
+        phone_no = text.strip()
+
+    await store.save_user_contact(user_id, phone_no, line_address)
+
+    contact_summary = f"📱 เบอร์: {phone_no}"
+    if line_address:
+        contact_summary += f"\n💬 LINE: {line_address}"
+
     new_state = {**state, "status": "waiting_render_confirm"}
     await _save_state(user_id, new_state)
     await line_bot.reply_text_message(
         reply_token,
-        f"บันทึกข้อมูลติดต่อแล้วค่ะ 📋\nพิมพ์ 'ยืนยัน' เพื่อเริ่มตัดต่อวิดีโอ (ใช้ 10 เครดิต) ได้เลยค่ะ!"
+        f"บันทึกข้อมูลติดต่อแล้วค่ะ 📋\n{contact_summary}\n\nพิมพ์ 'ยืนยัน' เพื่อเริ่มตัดต่อวิดีโอ (ใช้ 10 เครดิต) ได้เลยค่ะ!"
     )
 
 async def process_render_confirmation(user_id, reply_token, text, state):
     """ตรวจสอบเครดิตและเริ่มการเรนเดอร์"""
     if any(keyword in text for keyword in ["ยืนยัน", "สร้าง", "ทำ"]):
-        # [Logic เช็ก Credit & Contact Info เดิมของพี่]
-        # ... 
+        # เช็กเครดิตก่อนตอบ ไม่ให้รอฟรีแล้วค่อย Error ทีหลัง
+        user_info = await store.get_user_state(user_id)
+        credit = user_info.get("credit_balance", 0) if user_info else 0
+        if credit < 10:
+            await line_bot.reply_text_message(
+                reply_token,
+                f"❌ เครดิตไม่เพียงพอค่ะ (มีอยู่ {credit} เครดิต ต้องการ 10 เครดิต)\n"
+                "รบกวนเติมเครดิตก่อนนะคะ หรือติดต่อทีมงานเพื่อรับแพ็คเกจ 🙏"
+            )
+            return
+
         await line_bot.reply_text_message(reply_token, "น้องปังกำลังตัดต่อให้พี่นะคะ รอแป๊บเดียวค่ะ ⏳")
         asyncio.create_task(_process_and_send_video_bg(user_id, state.get("current_listing_id")))
         await _save_state(user_id, {"status": "idle"})
+    else:
+        await line_bot.reply_text_message(
+            reply_token,
+            "พิมพ์ 'ยืนยัน' เพื่อเริ่มตัดต่อวิดีโอ (ใช้ 10 เครดิต) ค่ะ\n"
+            "หรือพิมพ์ 'เริ่มทำงานใหม่' ถ้าต้องการเริ่มต้นใหม่ค่ะ"
+        )
 
 
 # ---------------------------------------------------------------------------
@@ -294,6 +397,9 @@ async def _process_and_send_video_bg(user_id: str, listing_id: str):
 
         # Get Image URLs
         image_urls = await store.get_listing_images(listing_id)
+        if not image_urls:
+            await line_bot.push_text_message(user_id, "❌ ไม่พบรูปภาพของคุณ กรุณาลองทำรายการตั้้งแต่ต้นใหม่ค่ะ")
+            return
         
         # Determine room size
         room_size = str(listing.get("room_size", ""))
@@ -315,8 +421,13 @@ async def _process_and_send_video_bg(user_id: str, listing_id: str):
             
         # Poll and Send via LINE
         video_url = None
-        for _ in range(40):
+        progress_sent = False
+        for i, _ in enumerate(range(40)):
             await asyncio.sleep(10)
+            # แจ้งความคืบหน้าที่ ~2 นาที (หลัง cycle ที่ 12)
+            if i == 12 and not progress_sent:
+                await line_bot.push_text_message(user_id, "🎬 ยังตัดต่ออยู่นะคะ รออีกสักครู่นะคะ ✨")
+                progress_sent = True
             status_data = await get_render_status(render_id)
             r_status = status_data.get("response", {}).get("status")
             if r_status == "done":
@@ -327,7 +438,15 @@ async def _process_and_send_video_bg(user_id: str, listing_id: str):
                 
         if video_url:
             await line_bot.push_video_message(user_id, video_url)
-            await line_bot.push_text_message(user_id, "เสร็จเรียบร้อยค่ะ! 🎉 นี่คือวิดีโอของพี่ พร้อมให้ดาวน์โหลดนำไปโพสต์ได้เลยค่ะ\n\nทักหนูมาใหม่ได้เสมอถ้าต้องการสร้างวิดีโอเพิ่มนะคะ 😊")
+            # ดึงเครดิตคงเหลือหลังหัก
+            updated_user = await store.get_user_state(user_id)
+            remaining_credits = updated_user.get("credit_balance", 0) if updated_user else 0
+            await line_bot.push_text_message(
+                user_id,
+                "เสร็จเรียบร้อยค่ะ! 🎉 นี่คือวิดีโอของพี่ พร้อมให้ดาวน์โหลดนำไปโพสต์ได้เลยค่ะ\n"
+                f"💳 เครดิตคงเหลือ: {remaining_credits} เครดิต\n\n"
+                "ทักหนูมาใหม่ได้เสมอถ้าต้องการสร้างวิดีโอเพิ่มนะคะ 😊"
+            )
         else:
             await line_bot.push_text_message(user_id, "❌ ขออภัยค่ะ ระบบประมวลผลวิดีโอขัดข้อง หรือใช้เวลานานเกินไป กรุณาติดต่อทีมงานค่ะ 🙏")
             

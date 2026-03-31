@@ -1,12 +1,8 @@
 from fastapi import APIRouter
 
-from app.api.v1.endpoints import analyze_property, confirm_render, line_webhook, generate_storyboard, parse_listing, packages
+from app.api.v1.endpoints import line_webhook, packages
 
 api_v1_router = APIRouter(tags=["v1"])
 
-api_v1_router.include_router(analyze_property.router)
-api_v1_router.include_router(confirm_render.router)
 api_v1_router.include_router(line_webhook.router)
-api_v1_router.include_router(generate_storyboard.router)
-api_v1_router.include_router(parse_listing.router)
 api_v1_router.include_router(packages.router)

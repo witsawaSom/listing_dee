@@ -104,6 +104,7 @@ def _build_enrich_prompt(user_raw_input: str) -> str:
 # ---- helpers ----------------------------------------------------------------
 
 _JSON_BLOCK_RE = re.compile(r"```(?:json)?\s*\n?(.*?)```", re.DOTALL)
+_BRACE_RE = re.compile(r"\{.*\}", re.DOTALL)
 
 
 def _extract_json(text: str) -> dict:
@@ -111,9 +112,20 @@ def _extract_json(text: str) -> dict:
     # try fenced code block first
     m = _JSON_BLOCK_RE.search(text)
     if m:
-        return json.loads(m.group(1).strip())
+        try:
+            return json.loads(m.group(1).strip())
+        except json.JSONDecodeError:
+            pass
 
-    # try raw JSON
+    # try outermost { ... } via regex (handles trailing text after closing brace)
+    m2 = _BRACE_RE.search(text)
+    if m2:
+        try:
+            return json.loads(m2.group(0))
+        except json.JSONDecodeError:
+            pass
+
+    # last resort: naive slice from first { to last }
     start = text.find("{")
     end = text.rfind("}") + 1
     if start != -1 and end > start:
@@ -122,7 +134,7 @@ def _extract_json(text: str) -> dict:
     raise ValueError("No JSON object found in Perplexity response")
 
 
-async def _call_perplexity(system_prompt: str, user_prompt: str) -> dict:
+async def _call_perplexity(system_prompt: str, user_prompt: str, retries: int = 2) -> dict:
     """Call the Perplexity Chat Completions API and return parsed JSON."""
     headers = {
         "Authorization": f"Bearer {settings.PERPLEXITY_API_KEY}",
@@ -136,22 +148,30 @@ async def _call_perplexity(system_prompt: str, user_prompt: str) -> dict:
         ],
     }
 
-    async with httpx.AsyncClient(timeout=60) as client:
-        response = await client.post(PERPLEXITY_API_URL, json=payload, headers=headers)
-        response.raise_for_status()
+    last_err = None
+    for attempt in range(retries + 1):
+        async with httpx.AsyncClient(timeout=60) as client:
+            response = await client.post(PERPLEXITY_API_URL, json=payload, headers=headers)
+            response.raise_for_status()
 
-    data = response.json()
-    raw_text = data["choices"][0]["message"]["content"]
-    logger.info("Perplexity response length: %d chars", len(raw_text))
+        data = response.json()
+        raw_text = data["choices"][0]["message"]["content"]
+        logger.info("Perplexity response length: %d chars (attempt %d)", len(raw_text), attempt + 1)
 
-    return _extract_json(raw_text)
+        try:
+            return _extract_json(raw_text)
+        except (json.JSONDecodeError, ValueError) as e:
+            last_err = e
+            logger.warning("JSON parse failed on attempt %d: %s", attempt + 1, e)
+
+    raise ValueError(f"Failed to parse Perplexity JSON after {retries + 1} attempts: {last_err}")
 
 
 # ---- public API -------------------------------------------------------------
 
 def _build_parse_listing_prompt(user_text: str) -> str:
     return (
-        """
+        f"""
             User Input Context: "{user_text}"
             Task:
             1. Extract exactly the following fields from the user input into a flat JSON format. If a field is missing, set it to null.
@@ -159,25 +179,25 @@ def _build_parse_listing_prompt(user_text: str) -> str:
             3. Research specific project details including pet policy, transportation, and nearby landmarks.
             4. Generate 4 Marketing Hooks based on the found data. Ensure headlines are under 10 words in Thai.
             Return EXACTLY this JSON structure without markdown formatting:
-            {
+            {{
                     "condo_name": "string",
                     "status": "string",
                     "area": "string",
                     "room_size": "string",
                     "floor_info": "string",
-                    "listing_type": "string",  ขาย/เช่า
+                    "listing_type": "string (ขาย/เช่า)",
                     "near_bts": "string",
-                    "meter_bts": "int",
+                    "meter_bts": int,
                     "near_mrt": "string",
-                    "meter_mrt": "int",
+                    "meter_mrt": int,
                     "near_arl": "string",
-                    "meter_arl": "int",
-                    "price": "int",
+                    "meter_arl": int,
+                    "price": int,
                     "pet": boolean,
                     "learning": "string",
-                    "meter_learning": "int",
-                    "new": "boolean" true มือหนึ่ง/false มือสอง/ null คือไม่มีข้อมูล
-            }
+                    "meter_learning": int,
+                    "new": boolean (true=มือหนึ่ง, false=มือสอง, null=ไม่มีข้อมูล)
+            }}
         """
     )
 

@@ -70,19 +70,6 @@ async def get_listing(listing_id: str) -> dict[str, Any] | None:
         return None
 
 
-async def update_listing(listing_id: str, updates: dict[str, Any]) -> None:
-    """Update specific fields of an existing listing."""
-    try:
-        if supabase:
-            supabase.table("listings").update(updates).eq("id", listing_id).execute()
-            logger.info("Successfully updated listing fields in Supabase: %s", updates.keys())
-    except Exception as exc:
-        logger.error("Failed to update listing in Supabase: %s", exc)
-        
-    # Always try memory fallback
-    from app.api.v1.endpoints.line_webhook import _memory_state
-    if listing_id in _memory_state:
-        _memory_state[listing_id].update(updates)
 
 async def save_user_state(user_id: str, state_data: dict[str, Any]) -> None:
     """Save or update LINE user conversation state."""
@@ -215,3 +202,13 @@ async def get_listing_images(listing_id: str) -> list[dict[str, str]]:
         return []
 
 
+async def save_user_contact(user_id: str, contact_text: str) -> None:
+    """Save contact info string to the users table."""
+    if not supabase:
+        return
+    try:
+        # Try to parse phone/line from free text if possible, otherwise store raw
+        supabase.table("users").update({"contact_info": contact_text}).eq("user_id", user_id).execute()
+        logger.info("Saved contact info for user %s", user_id)
+    except Exception as exc:
+        logger.error("Failed to save user contact: %s", exc)

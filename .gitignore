@@ -32,3 +32,6 @@ build/
 # App data (videos + analyses)
 rendered_videos/
 data/
+*.log
+uploaded_media/
+

@@ -153,6 +153,41 @@ def _create_sub_hook_text_clip(text: str) -> Dict[str, Any]:
     }
     
     return clip
+def _create_sub_hook_text_clip(text: str) -> Dict[str, Any]: 
+    clip: Dict[str, Any] = {
+        "asset": {
+            "type": "text",
+            "text": text,
+            "alignment": {
+                "horizontal": "center",
+                "vertical": "center"
+            },
+            "font": {
+                "color": "#fff700",
+                "family": "Itim",
+                "size": 36,
+                "lineHeight": 1
+            },
+            "width": 336,
+            "height": 0,
+            "stroke": {
+                "color": "#000000",
+                "width": 4
+              }
+        },
+        "start": 0,
+        "length": 3.5,
+        "offset": {
+            "x": 0,
+            "y": 0.28
+        },
+        "position": "center",
+        "transition": {
+            "in": "zoom"
+        }
+    }
+    
+    return clip
 
 def _create_label_text_clip(text: str,start: float, length: float) -> Dict[str, Any]: 
     clip: Dict[str, Any] = {

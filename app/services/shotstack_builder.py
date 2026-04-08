@@ -301,3 +301,72 @@ def _create_scene_clip(src: str, start: float, length: float) -> Dict[str, Any]:
         "position": "center"
     }
     return clip
+
+def _create_sfx_clip(src: str, start: float, length: float) -> Dict[str, Any]:
+    clip: Dict[str, Any] = {
+        "asset": {
+            "type": "audio",
+            "src": src,
+            "volume": 1
+        },
+        "start": start,
+        "length": length,
+        "position": "center"
+    }
+    return clip
+
+def _create_sfx_url(type: str) -> str:
+    if type == "wink":
+        return "https://shotstack-ingest-api-v1-sources.s3.ap-southeast-2.amazonaws.com/qtqut75sbj/zzz01kng-mh1e0-s2fc8-0mm6y-sczvcp/source.wav"
+    elif type == "tear_paper":
+        return "https://shotstack-ingest-api-v1-sources.s3.ap-southeast-2.amazonaws.com/qtqut75sbj/zzz01kng-mgp1m-1yt0j-344ac-v4t7bb/source.wav"
+    elif type == "pop":
+        return "https://shotstack-ingest-api-v1-sources.s3.ap-southeast-2.amazonaws.com/qtqut75sbj/zzz01kng-mevga-m3scn-33a6f-zyb2mt/source.mp3"
+    elif type == "digital":
+        return "https://shotstack-ingest-api-v1-sources.s3.ap-southeast-2.amazonaws.com/qtqut75sbj/zzz01kng-megp8-5a3d6-wyfd2-yg0jby/source.mp3"
+    elif type == "take_photo":
+        return "https://shotstack-ingest-api-v1-sources.s3.ap-southeast-2.amazonaws.com/qtqut75sbj/zzz01kng-me4jg-7aanq-0e2h5-angwdb/source.mp3"
+    elif type == "huh":
+        return "https://shotstack-ingest-api-v1-sources.s3.ap-southeast-2.amazonaws.com/qtqut75sbj/zzz01kng-mdq88-m34kq-k9w65-wdgj3q/source.mp3"
+    elif type == "click":
+        return "https://shotstack-ingest-api-stage-sources.s3.ap-southeast-2.amazonaws.com/wrswap32ja/zzz01knn-nqqym-qgqgd-9rpsw-1r7nfx/source.mp3"
+    elif type == "buh":
+        return "https://shotstack-ingest-api-stage-sources.s3.ap-southeast-2.amazonaws.com/wrswap32ja/zzz01knn-nqqym-qgqgd-9rpsw-1r7nfx/source.mp3"
+    elif type == "fah":
+        return "https://shotstack-ingest-api-stage-sources.s3.ap-southeast-2.amazonaws.com/wrswap32ja/zzz01knn-nqkpz-g0nyt-rvrsn-s8x3jn/source.mp3"
+    elif type == "popular_riser":
+        return "https://shotstack-ingest-api-stage-sources.s3.ap-southeast-2.amazonaws.com/wrswap32ja/zzz01knn-nqede-rng2w-sdkcr-frv0r4/source.mp3"
+    elif type == "swoosh":
+        return "https://shotstack-ingest-api-stage-sources.s3.ap-southeast-2.amazonaws.com/wrswap32ja/zzz01knn-nqegh-gzjqn-zdhps-mc50m7/source.mp3"
+    elif type == "shocking":
+        return "https://shotstack-ingest-api-stage-sources.s3.ap-southeast-2.amazonaws.com/wrswap32ja/zzz01knn-nqem8-m7h44-fffe3-vyvmbt/source.mp3"
+    elif type == "woosh":
+        return "https://shotstack-ingest-api-stage-sources.s3.ap-southeast-2.amazonaws.com/wrswap32ja/zzz01knn-nqeqc-6z9pc-z92qq-73g5g5/source.mp3"
+    elif type == "glitch":
+        return "https://shotstack-ingest-api-stage-sources.s3.ap-southeast-2.amazonaws.com/wrswap32ja/zzz01knn-nqf03-m327d-5xtdk-ayqsve/source.mp3"
+    elif type == "takingphoto":
+        return "https://shotstack-ingest-api-stage-sources.s3.ap-southeast-2.amazonaws.com/wrswap32ja/zzz01knn-nqfht-7vpa0-0kb8g-8ntj65/source.mp3"
+    elif type == "magic":
+        return "https://shotstack-ingest-api-stage-sources.s3.ap-southeast-2.amazonaws.com/wrswap32ja/zzz01knn-nqfqt-1h8j0-x8s9c-64cpet/source.mp3"
+    elif type == "taco-bell-bong-sfx":
+        return "https://shotstack-ingest-api-stage-sources.s3.ap-southeast-2.amazonaws.com/wrswap32ja/zzz01knn-nqfs9-kkeys-w4071-pgpkaz/source.mp3"
+    elif type == "vine-boom":
+        return "https://shotstack-ingest-api-stage-sources.s3.ap-southeast-2.amazonaws.com/wrswap32ja/zzz01knn-nqfte-cyv5t-2pztj-dnjfbk/source.mp3"
+    elif type == "pop":
+        return "https://shotstack-ingest-api-stage-sources.s3.ap-southeast-2.amazonaws.com/wrswap32ja/zzz01knn-nqfvt-mvbyr-kg0e1-t3xn9t/source.mp3"
+    elif type == "tearpaper":
+        return "https://shotstack-ingest-api-stage-sources.s3.ap-southeast-2.amazonaws.com/wrswap32ja/zzz01knn-nqfvy-zmztf-xpds0-4w86ae/source.wav"
+    elif type == "ding":
+        return "https://shotstack-ingest-api-stage-sources.s3.ap-southeast-2.amazonaws.com/wrswap32ja/zzz01knn-nqfzp-8afke-wn8w2-s0jx3d/source.mp3"
+    elif type == "releaseshutter":
+        return "https://shotstack-ingest-api-stage-sources.s3.ap-southeast-2.amazonaws.com/wrswap32ja/zzz01knn-nqhz8-bk78y-vqsfa-asb0j9/source.wav"
+    elif type == "punch":
+        return "https://shotstack-ingest-api-stage-sources.s3.ap-southeast-2.amazonaws.com/wrswap32ja/zzz01knn-nqjdp-mgvk6-pw4ye-ndzzwb/source.mp3"
+    elif type == "rizz-sound-effect":
+        return "https://shotstack-ingest-api-stage-sources.s3.ap-southeast-2.amazonaws.com/wrswap32ja/zzz01knn-nqkeb-jknhc-dcfka-efvyem/source.mp3"
+    elif type == "core-sound-effect":
+        return "https://shotstack-ingest-api-stage-sources.s3.ap-southeast-2.amazonaws.com/wrswap32ja/zzz01knn-nqkhv-vkntv-j6vgr-68njqb/source.mp3"
+    elif type == "cha-ching-money":
+        return "https://shotstack-ingest-api-stage-sources.s3.ap-southeast-2.amazonaws.com/wrswap32ja/zzz01knn-nqkkz-9k1v1-mvzjv-5sz4mc/source.mp3"
+    else:
+        return "https://shotstack-ingest-api-stage-sources.s3.ap-southeast-2.amazonaws.com/wrswap32ja/zzz01knn-nqqym-qgqgd-9rpsw-1r7nfx/source.mp3"

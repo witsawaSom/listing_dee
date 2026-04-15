@@ -26,6 +26,9 @@ class Settings(BaseSettings):
     LINE_CHANNEL_ACCESS_TOKEN: str = ""
     LINE_CHANNEL_SECRET: str = ""
 
+    # Google Maps Platform
+    GOOGLE_MAPS_API_KEY: str = ""
+
     model_config = {"env_file": ".env", "extra": "ignore"}
 
 

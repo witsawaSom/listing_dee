@@ -24,6 +24,26 @@ else:
 
 import json
 
+# คอลัมน์ที่มีจริงในตาราง listings (verified against Supabase schema cache)
+_VALID_LISTING_COLUMNS = {
+    "id", "user_id", "condo_name", "area", "price", "room_size",
+    "floor_info", "listing_type",
+    "near_bts", "meter_bts", "near_mrt", "meter_mrt",
+    "near_arl", "meter_arl",
+    "contact_phone", "contact_line", "contact_info",
+    "facilities", "highlights", "pet", "pet_friendly",
+    "learning", "meter_learning",
+    "storyboard_json", "shotstack_payload",
+    "hook", "selected_hooks", "media_files", "current_trend",
+}
+
+# Mapping: Perplexity field name → DB column name (or _skip to drop)
+_LISTING_FIELD_MAP = {
+    "new": "_skip",       # ไม่มี column นี้ใน DB
+    "status": "_skip",    # field นี้จาก Perplexity ไม่ใช่ listing status
+}
+
+
 async def save_listing(listing_id: str, data: dict[str, Any]) -> None:
     """Save listing data to Supabase."""
     if not supabase:
@@ -34,8 +54,14 @@ async def save_listing(listing_id: str, data: dict[str, Any]) -> None:
         # Check if row exists
         existing = await get_listing(listing_id)
         
-        # Prepare the payload, merging ID into the data payload
-        payload = {"id": listing_id, **data}
+        # Remap field names and filter to valid columns only
+        mapped = {}
+        for k, v in data.items():
+            col = _LISTING_FIELD_MAP.get(k, k)  # map if alias exists
+            if col in _VALID_LISTING_COLUMNS:
+                mapped[col] = v
+
+        payload = {"id": listing_id, **mapped}
 
         # Fix types for Supabase: if a dict is passed but column might be TEXT
         if "current_trend" in payload and isinstance(payload["current_trend"], dict):
@@ -191,7 +217,7 @@ async def deduct_credit(user_id: str, listing_id: str, amount: int = 10) -> bool
         logger.error("Failed to deduct credit: %s", exc)
         return False
 
-async def save_image_record(listing_id: str, storage_url: str, ai_label: str, sequence: int) -> str | None:
+async def save_image_record(listing_id: str, storage_url: str, ai_label: str, sequence: int, local_path: str = "") -> str | None:
     """Save an analyzed image record to the images table."""
     if not supabase: return None
     try:
@@ -199,7 +225,8 @@ async def save_image_record(listing_id: str, storage_url: str, ai_label: str, se
             "listing_id": listing_id,
             "storage_url": storage_url,
             "ai_label": ai_label,
-            "sequence": sequence
+            "sequence": sequence,
+            "local_path": local_path,
         }
         response = supabase.table("images").insert(payload).execute()
         return response.data[0]["id"] if response.data else None
@@ -210,11 +237,30 @@ async def save_image_record(listing_id: str, storage_url: str, ai_label: str, se
 async def get_listing_images(listing_id: str) -> list[dict[str, str]]:
     if not supabase: return []
     try:
-        res = supabase.table("images").select("storage_url, ai_label").eq("listing_id", listing_id).order("sequence").execute()
-        return [{"storage_url": r["storage_url"], "ai_label": r.get("ai_label", "")} for r in res.data] if res.data else []
+        res = supabase.table("images").select("storage_url, ai_label, local_path").eq("listing_id", listing_id).order("sequence").execute()
+        return [{"storage_url": r["storage_url"], "ai_label": r.get("ai_label", ""), "local_path": r.get("local_path", "")} for r in res.data] if res.data else []
     except Exception as exc:
         logger.error("Failed to get images: %s", exc)
         return []
+
+
+async def update_image_labels(listing_id: str, labels: list[str], best_index: int) -> None:
+    """Batch update ai_label for all images of a listing, and mark the best image."""
+    if not supabase: return
+    try:
+        res = supabase.table("images").select("id, sequence").eq("listing_id", listing_id).order("sequence").execute()
+        if not res.data:
+            return
+        for i, row in enumerate(res.data):
+            label = labels[i] if i < len(labels) else "ไม่ทราบ"
+            is_best = (i == best_index)
+            supabase.table("images").update({
+                "ai_label": label,
+                "is_best": is_best,
+            }).eq("id", row["id"]).execute()
+        logger.info("Updated %d image labels for listing %s (best=%d)", len(res.data), listing_id, best_index)
+    except Exception as exc:
+        logger.error("Failed to update image labels: %s", exc)
 
 
 async def save_user_contact(user_id: str, phone_no: str, line_address: str = "") -> None:

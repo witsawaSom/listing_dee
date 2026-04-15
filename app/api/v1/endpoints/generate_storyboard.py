@@ -10,7 +10,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
 from app.services.storyboard import generate_storyboard
-from app.services.shotstack_builder import build_shotstack_json_v2
+from app.services.hook_shotstack_builder import build_hook_shotstack_json
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
@@ -61,7 +61,7 @@ async def api_generate_storyboard(req: StoryboardRequest):
         }
         # Use a dummy user object for the generic storyboard preview
         dummy_user = {"phone_no": req.contact_phone, "line_address": req.contact_line}
-        shotstack_payload = build_shotstack_json_v2(listing_data, req.image_urls, dummy_user)
+        shotstack_payload = build_hook_shotstack_json(listing_data, req.image_urls, dummy_user, hook_type=1, style_type=1)
         
         return {
             "status": "success",
@@ -125,7 +125,7 @@ async def api_generate_storyboard_from_listing(req: StoryboardFromListingRequest
         )
         
         user = await store.get_user_state(req.chat_id) or {"phone_no": req.contact_phone, "line_address": req.contact_line}
-        shotstack_payload = build_shotstack_json_v2(listing, image_urls, user)
+        shotstack_payload = build_hook_shotstack_json(listing, image_urls, user, hook_type=1, style_type=1)
         
         # Save back to store for rendering later
         listing["storyboard_json"] = result

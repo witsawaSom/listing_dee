@@ -109,8 +109,15 @@ def _build_hook_1(
     tracks.append(_create_clip(_create_hook_text_clip(listing.get("hook", ""))))
     text_cursor += 3.2
 
+    # Sound Effect
+    tracks.append(_create_sfx_clip(_create_sfx_url("pop"), time_cursor, 3.2))
+
     # Image
     image_clips.append(_create_scene_clip(image_urls[-1]["storage_url"], time_cursor, 3))
+    
+    # Sound Effect
+    tracks.append(_create_sfx_clip(_create_sfx_url("woosh"), time_cursor, 3))   
+
     time_cursor += 3
 
     return tracks, image_clips, time_cursor, text_cursor
@@ -179,15 +186,27 @@ def _build_style_1(
         tracks.append(
             _create_clip(_create_label_text_clip(item.get("ai_label", ""), text_cursor, 3))
         )
+
+        # Sound Effect
+        tracks.append(_create_sfx_clip(_create_sfx_url("pop"), time_cursor, 3))
+        
         text_cursor += 3
         # Scene image
         image_clips.append(
             _create_scene_clip(item.get("storage_url", ""), time_cursor, 3)
         )
+
+        # Sound Effect
+        tracks.append(_create_sfx_clip(_create_sfx_url("woosh"), time_cursor, 3))
+
         time_cursor += 3
 
     # CTA
     image_clips.append(_create_scene_clip(image_urls[0]["storage_url"], time_cursor, 3.2))
+   
+     # Sound Effect
+    tracks.append(_create_sfx_clip(_create_sfx_url("woosh"), time_cursor, 3.2))
+
     tracks.append(
         _create_clip(
             _create_cta_text_clip(
@@ -198,6 +217,8 @@ def _build_style_1(
             )
         )
     )
+    # Sound Effect
+    tracks.append(_create_sfx_clip(_create_sfx_url("ding"), time_cursor, 3))
 
     return tracks, image_clips
 

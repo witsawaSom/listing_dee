@@ -41,6 +41,8 @@ CREATE TABLE IF NOT EXISTS public.listings (
 CREATE TABLE IF NOT EXISTS public.users (
     user_id text PRIMARY KEY,
     status text,
+    current_state text,
+    last_context jsonb,
     display_name text,
     credit_balance integer DEFAULT 0,
     line_address text,
@@ -89,4 +91,12 @@ CREATE TABLE IF NOT EXISTS public.images (
     storage_url text NOT NULL,
     ai_label text,
     sequence integer DEFAULT 0
+);
+
+-- 6. Create Condo Cache Table
+CREATE TABLE IF NOT EXISTS public.condo_cache (
+    condo_name text PRIMARY KEY,
+    location_data jsonb,
+    pet_friendly boolean,
+    updated_at timestamp with time zone DEFAULT now()
 );

@@ -99,7 +99,7 @@ async def get_listing(listing_id: str) -> dict[str, Any] | None:
 
 
 # คอลัมน์ที่มีจริงในตาราง users — ห้ามส่ง field อื่นไป Supabase เด็ดขาด
-_VALID_USER_DB_COLUMNS = {"status", "display_name", "credit_balance", "line_address", "phone_no"}
+_VALID_USER_DB_COLUMNS = {"status", "current_state", "last_context", "display_name", "credit_balance", "line_address", "phone_no"}
 
 async def save_user_state(user_id: str, state_data: dict[str, Any]) -> None:
     """Save or update LINE user conversation state.
@@ -275,3 +275,36 @@ async def save_user_contact(user_id: str, phone_no: str, line_address: str = "")
         logger.info("Saved contact info for user %s: phone=%s, line=%s", user_id, phone_no, line_address)
     except Exception as exc:
         logger.error("Failed to save user contact: %s", exc)
+
+async def get_condo_cache(condo_name: str) -> dict[str, Any] | None:
+    """Retrieve condo cache by name."""
+    if not supabase:
+        return None
+    try:
+        response = supabase.table("condo_cache").select("*").eq("condo_name", condo_name).execute()
+        if response.data and len(response.data) > 0:
+            return response.data[0]
+        return None
+    except Exception as exc:
+        logger.error("Failed to get condo cache: %s", exc)
+        return None
+
+async def save_condo_cache(condo_name: str, location_data: dict, pet_friendly: bool | None = None) -> None:
+    """Save or update condo cache."""
+    if not supabase:
+        return
+    try:
+        payload = {
+            "condo_name": condo_name,
+            "location_data": location_data,
+        }
+        if pet_friendly is not None:
+            payload["pet_friendly"] = pet_friendly
+            
+        existing = await get_condo_cache(condo_name)
+        if existing:
+            supabase.table("condo_cache").update(payload).eq("condo_name", condo_name).execute()
+        else:
+            supabase.table("condo_cache").insert(payload).execute()
+    except Exception as exc:
+        logger.error("Failed to save condo cache: %s", exc)
